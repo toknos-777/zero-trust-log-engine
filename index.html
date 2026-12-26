@@ -1,0 +1,2057 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zero-Trust Local Binary & Log Engine</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; script-src 'self' 'unsafe-inline' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'none';">
+</head>
+<body>
+<style>
+  html { color-scheme: dark; }
+  body { background:#050807; color:#c8e6c9; text-align:left; }
+  #app { font-family: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace; max-width:1440px; margin:0 auto; padding:14px 16px 30px; }
+  #app * { box-sizing:border-box; }
+  .zt-head { border:1px solid #1f3d2b; border-left:6px solid #39ff6a; background:#0a0f0c; padding:12px 16px; margin-bottom:10px; }
+  .zt-head h1 { font-size:20px; margin:0 0 4px; letter-spacing:2px; color:#eaffea; }
+  .zt-head .sub { font-size:12px; color:#7fa88a; letter-spacing:1px; }
+  .telemetry { display:flex; flex-wrap:wrap; gap:6px 18px; border:1px solid #1f3d2b; background:#07100a; padding:7px 12px; font-size:12px; margin-bottom:12px; color:#9fd8ab; }
+  .telemetry b { color:#eaffea; font-weight:600; }
+  .telemetry .amber { color:#ffb000; }
+  .telemetry .green { color:#39ff6a; }
+  .layout { display:grid; grid-template-columns:minmax(0,350px) minmax(0,1fr); gap:12px; align-items:start; }
+  .layout > * { min-width:0; }
+  @media (max-width:920px){ .layout{ grid-template-columns:minmax(0,1fr); } }
+  .panel { border:1px solid #1f3d2b; background:#0a0f0c; padding:12px 14px; margin-bottom:12px; min-width:0; }
+  .panel h2 { font-size:12px; letter-spacing:2px; margin:0 0 10px; color:#39ff6a; border-bottom:1px solid #1f3d2b; padding-bottom:6px; }
+  .panel h2 span { color:#7fa88a; float:right; letter-spacing:0; }
+  label { display:block; font-size:12px; color:#9fd8ab; margin:8px 0 3px; }
+  label.inline { display:inline-block; margin:4px 10px 4px 0; }
+  input[type="text"], input[type="password"], input[type="number"], select, textarea {
+    width:100%; background:#040604; color:#eaffea; border:1px solid #2a4d36; padding:7px 8px; font:inherit; font-size:13px; }
+  select { height:auto; line-height:1.4; }
+  textarea { resize:vertical; }
+  input:focus, select:focus, textarea:focus { outline:1px solid #39ff6a; }
+  .mode-tabs { display:grid; grid-template-columns:1fr; gap:6px; }
+  .mode-tabs label { margin:0; border:1px solid #2a4d36; padding:8px 10px; cursor:pointer; background:#040604; }
+  .mode-tabs label:has(input:checked) { border-color:#39ff6a; background:#0d2013; color:#eaffea; }
+  .mode-tabs small { display:block; color:#7fa88a; font-size:11px; margin-top:2px; }
+  .hint { font-size:11px; color:#7fa88a; margin-top:4px; line-height:1.45; }
+  .det-grid { display:grid; grid-template-columns:1fr 1fr; gap:2px 8px; }
+  button { background:#0d2013; color:#39ff6a; border:1px solid #39ff6a; padding:8px 14px; font:inherit; font-size:12px; letter-spacing:1px; cursor:pointer; text-transform:uppercase; }
+  button:hover:not(:disabled) { background:#17452a; color:#eaffea; }
+  button:disabled { opacity:.35; cursor:not-allowed; }
+  button.amber { border-color:#ffb000; color:#ffb000; background:#170f00; }
+  button.small { padding:5px 9px; font-size:11px; }
+  .drop { border:2px dashed #2a4d36; padding:20px 12px; text-align:center; cursor:pointer; color:#9fd8ab; font-size:13px; }
+  .drop:hover, .drop.drag { border-color:#39ff6a; background:#08130b; color:#eaffea; }
+  .drop .big { font-size:15px; letter-spacing:2px; color:#eaffea; display:block; margin-bottom:5px; }
+  .btn-row { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  .progress-wrap { height:14px; border:1px solid #2a4d36; background:#040604; margin:10px 0 6px; }
+  #progressFillEl { height:100%; width:0%; background:repeating-linear-gradient(45deg,#39ff6a,#39ff6a 10px,#1d7a38 10px,#1d7a38 20px); transition:width .15s linear; }
+  .status { font-size:12px; color:#9fd8ab; min-height:16px; }
+  .status.err { color:#ff6b6b; }
+  pre.preview { background:#020402; border:1px solid #1f3d2b; color:#b9f5c4; padding:10px 12px; height:300px; max-width:100%; overflow:auto; font-size:12px; line-height:1.5; margin:0; white-space:pre; }
+  .stats-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr)); gap:8px; }
+  .stat { border:1px solid #1f3d2b; background:#040604; padding:8px 10px; }
+  .stat .k { font-size:10px; letter-spacing:1px; color:#7fa88a; text-transform:uppercase; }
+  .stat .v { font-size:17px; color:#eaffea; margin-top:3px; word-break:break-all; }
+  .stat .v.small { font-size:12px; line-height:1.5; }
+  canvas.hist { width:100%; height:110px; background:#020402; border:1px solid #1f3d2b; display:block; }
+  .hash { font-size:11px; word-break:break-all; color:#ffd479; }
+  .ad-slot { border:1px dashed #2a4d36; color:#7fa88a; text-align:center; padding:14px; margin-top:4px; font-size:12px; letter-spacing:2px; }
+  .ad-slot small { display:block; letter-spacing:0; margin-top:5px; font-size:11px; }
+  .footer-note { font-size:11px; color:#7fa88a; margin-top:14px; line-height:1.6; }
+  a.dl { color:#39ff6a; }
+  a.dl.disabled { color:#3d5c46; pointer-events:none; text-decoration:none; }
+  .panel h2 .h2main { float:none; }
+  .head-tools { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-top:8px; flex-wrap:wrap; }
+  .csp-badge { color:#39ff6a; border:1px solid #39ff6a; background:#0d2013; padding:3px 8px; font-size:11px; letter-spacing:1px; }
+  .csp-badge.bad { color:#ff6b6b; border-color:#ff6b6b; background:#1a0505; }
+  .lang-toggle button.active, .view-tabs button.active { background:#39ff6a; color:#04140a; }
+  .view-tabs { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
+  .size-guard { border:1px solid #ffb000; color:#ffd479; background:#170f00; padding:10px 12px; font-size:12px; line-height:1.6; margin-top:10px; white-space:pre-line; }
+  .verify-banner { border:1px solid #2a4d36; padding:10px 12px; font-size:13px; line-height:1.7; margin-top:10px; white-space:pre-line; }
+  .verify-banner.pass { border-color:#39ff6a; color:#eaffea; background:#0d2013; }
+  .verify-banner.fail { border-color:#ff6b6b; color:#ffb3b3; background:#1a0505; }
+  .verify-file { margin:10px 0; }
+  .enterprise-footer { display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap; border-top:1px solid #1f3d2b; margin-top:12px; padding-top:8px; font-size:11px; color:#7fa88a; line-height:1.6; }
+  .enterprise-footer .right { text-align:right; }
+</style>
+
+<div id="app">
+  <div class="zt-head">
+    <h1>ZERO-TRUST // LOCAL BINARY &amp; LOG ENGINE</h1>
+    <div class="sub" data-i18n="subtitle">C++20 → WEBASSEMBLY · STREAMING 16 MB SLICES · SHA-256 AUDIT RECEIPTS · NO SERVER, NO UPLOAD</div>
+    <div class="head-tools">
+      <span class="csp-badge" id="cspBadgeEl" hidden></span>
+      <span class="lang-toggle"><button type="button" class="small" id="langEnBtn">EN</button><button type="button" class="small" id="langJaBtn">日本語</button></span>
+    </div>
+    <div class="view-tabs">
+      <button type="button" class="small" id="viewProcBtn" data-i18n="viewProcessor">Processor</button>
+      <button type="button" class="small" id="viewVerifyBtn" data-i18n="viewVerify">Verify receipt</button>
+    </div>
+  </div>
+
+  <div class="telemetry">
+    <span><span data-i18n="telEgress">NET EGRESS</span>: <b class="green" data-i18n="telEgressVal">0 BYTES (AIR-GAPPED)</b></span>
+    <span><span data-i18n="telRate">THROUGHPUT</span>: <b id="telRateEl">— MB/s</b></span>
+    <span><span data-i18n="telRows">ROWS/S</span>: <b id="telRowsEl">—</b></span>
+    <span><span data-i18n="telHeap">WASM HEAP</span>: <b id="telHeapEl">—</b></span>
+    <span><span data-i18n="telEngine">ENGINE</span>: <b id="telBackendEl">loading…</b></span>
+    <span><span data-i18n="telAudit">SHA-256 AUDIT</span>: <b id="telAuditEl" class="amber" data-i18n="telReady">READY</b></span>
+  </div>
+
+  <div class="layout" id="processorViewEl">
+    <div>
+      <div class="panel">
+        <h2><span class="h2main" data-i18n="panelMode">01 · MODE</span> <span data-i18n="panelModeSub">deterministic kernels</span></h2>
+        <div class="mode-tabs">
+          <label><input type="radio" name="ztMode" value="1"> <span data-i18n="mode1Name">1 · FAST_FILTER_AGGREGATE</span><small data-i18n="mode1Desc">Boyer-Moore-Horspool search, entropy, top-K tokens</small></label>
+          <label><input type="radio" name="ztMode" value="2" checked> <span data-i18n="mode2Name">2 · PII_ZERO_TRUST_SANITIZER</span><small data-i18n="mode2Desc">Finite-state redaction / HMAC tokenization, no regex</small></label>
+          <label><input type="radio" name="ztMode" value="3"> <span data-i18n="mode3Name">3 · BINARY_HEX_STRUCT_INSPECTOR</span><small data-i18n="mode3Desc">Endianness, float, timestamp decoding at stride</small></label>
+        </div>
+
+        <div id="mode1OptsEl" hidden>
+          <label for="patternInput" data-i18n="patternLabel">Search pattern (substring, or hex:DEADBEEF / 0xDEADBEEF for raw bytes)</label>
+          <input type="text" id="patternInput" value="ERROR" autocomplete="off" spellcheck="false">
+          <label class="inline"><input type="checkbox" id="filterOnlyChk" checked> <span data-i18n="filterOnly">Output matched lines only</span></label>
+          <div class="hint" data-i18n="mode1Hint">Empty pattern = aggregate-only pass-through. Uncheck to keep every line while still counting matches.</div>
+        </div>
+
+        <div id="mode2OptsEl">
+          <label for="actionSel" data-i18n="actionLabel">Sanitization action</label>
+          <select id="actionSel">
+            <option value="0" data-i18n="actionRedact">REDACT — replace with the REDACTED marker</option>
+            <option value="1" data-i18n="actionHmac">HMAC_TOKENIZE — TOK_ + 12 hex of HMAC-SHA256(salt, value)</option>
+          </select>
+          <label for="saltInput" data-i18n="saltLabel">Ephemeral salt (HMAC key — stays in this tab, never exported)</label>
+          <input type="password" id="saltInput" data-i18n-ph="saltPh" placeholder="type a local salt to preserve joins across files" autocomplete="off">
+          <label for="keywordsInput" data-i18n="keywordsLabel">Custom keywords (one per line or comma-separated)</label>
+          <textarea id="keywordsInput" rows="2" data-i18n-ph="keywordsPh" placeholder="hunter2, internal-codename" spellcheck="false"></textarea>
+          <label data-i18n="detectorsLabel">Detectors</label>
+          <div class="det-grid">
+            <label class="inline"><input type="checkbox" id="detEmail" checked> <span data-i18n="detEmail">Email</span></label>
+            <label class="inline"><input type="checkbox" id="detIpv4" checked> <span data-i18n="detIpv4">IPv4</span></label>
+            <label class="inline"><input type="checkbox" id="detIpv6" checked> <span data-i18n="detIpv6">IPv6</span></label>
+            <label class="inline"><input type="checkbox" id="detCc" checked> <span data-i18n="detCc">Credit card (Luhn)</span></label>
+            <label class="inline"><input type="checkbox" id="detJwt" checked> <span data-i18n="detJwt">JWT</span></label>
+            <label class="inline"><input type="checkbox" id="detCustom" checked> <span data-i18n="detCustom">Custom keywords</span></label>
+            <label class="inline"><input type="checkbox" id="detApiKey" checked> <span data-i18n="detApiKey">Bearer / API keys / secrets</span></label>
+            <label class="inline"><input type="checkbox" id="detJp" checked> <span data-i18n="detJp">JP Gov/Corp IDs &amp; Phone</span></label>
+          </div>
+          <div class="hint" data-i18n="mode2Hint">HMAC tokens are deterministic per salt: the same value maps to the same token in every file, so joins survive sanitization.</div>
+        </div>
+
+        <div id="mode3OptsEl" hidden>
+          <label for="widthSel" data-i18n="widthLabel">Primary type</label>
+          <select id="widthSel">
+            <option value="0">uint8</option>
+            <option value="1">uint16</option>
+            <option value="2">uint32</option>
+            <option value="3">uint64</option>
+            <option value="4">float32 (IEEE-754)</option>
+            <option value="5">float64 (IEEE-754)</option>
+            <option value="6" selected>timestamp32 (UNIX seconds)</option>
+            <option value="7">timestamp64 (UNIX seconds)</option>
+          </select>
+          <label for="endianSel" data-i18n="endianLabel">Byte order</label>
+          <select id="endianSel"><option value="LE" data-i18n="endianLE">Little-endian</option><option value="BE" data-i18n="endianBE">Big-endian</option></select>
+          <label for="strideInput" data-i18n="strideLabel">Record stride in bytes (blank = type size)</label>
+          <input type="number" id="strideInput" min="1" data-i18n-ph="stridePh" placeholder="auto" autocomplete="off">
+          <label for="offsetInput" data-i18n="offsetLabel">Start offset in bytes (decimal)</label>
+          <input type="text" id="offsetInput" value="0" autocomplete="off" spellcheck="false">
+          <div class="hint" data-i18n="mode3Hint">Each record prints offset, hex, decoded value(s), timestamp when plausible, and printable ASCII side-by-side.</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2><span class="h2main" data-i18n="panelInput">02 · INPUT</span> <span data-i18n="panelInputSub">local file only</span></h2>
+        <div class="drop" id="dropZoneEl" role="button" tabindex="0">
+          <span class="big" data-i18n="dropBig">DROP FILE HERE</span>
+          <span data-i18n="dropSub">CSV · JSONL · SYSLOG · RAW BINARY — streamed in 16 MB slices, never read as text</span>
+        </div>
+        <input type="file" id="fileInput" hidden>
+        <div class="status" id="fileInfoEl" style="margin-top:8px;" data-i18n="noFile">No file loaded.</div>
+        <div class="btn-row">
+          <button type="button" class="small" id="sampleLogBtn" data-i18n="loadLog">Load log sample</button>
+          <button type="button" class="small" id="sampleBinBtn" data-i18n="loadBin">Load binary sample</button>
+        </div>
+        <label class="inline" style="margin-top:10px;"><input type="checkbox" id="streamDiskChk"> <span data-i18n="streamDisk">Stream output directly to disk (File System Access API, Chromium)</span></label>
+        <div class="hint" id="streamDiskHint" data-i18n="streamDiskHint">Recommended for multi-GB outputs. Otherwise output is assembled as a local Blob download at the end.</div>
+      </div>
+
+      <div class="panel">
+        <h2><span class="h2main" data-i18n="panelRun">03 · RUN</span></h2>
+        <div class="btn-row" style="margin-top:0;">
+          <button type="button" id="runBtn" disabled data-i18n="runBtn">▶ Process</button>
+          <button type="button" id="stopBtn" class="amber" disabled data-i18n="stopBtn">■ Stop</button>
+          <a class="dl disabled" id="downloadBtn" href="#" download="output.txt" style="align-self:center;" data-i18n="downloadBtn">↓ Output file</a>
+        </div>
+        <div class="progress-wrap"><div id="progressFillEl"></div></div>
+        <div class="status" id="statusEl" data-i18n="statusIdle">Idle. Load a file or a sample, then press Process.</div>
+        <div class="size-guard" id="sizeGuardEl" hidden></div>
+        <div class="btn-row">
+          <button type="button" class="small" id="receiptBtn" disabled data-i18n="receiptBtn">↓ Audit receipt (.json)</button>
+          <button type="button" class="small" id="copyReceiptBtn" disabled data-i18n="copyReceiptBtn">Copy receipt</button>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="panel">
+        <h2><span class="h2main" data-i18n="previewTitle">PREVIEW</span> <span id="previewCountEl" data-i18n="previewCount">first 200 output rows</span></h2>
+        <pre class="preview" id="previewEl" data-i18n="previewEmpty">— no output yet —</pre>
+      </div>
+
+      <div class="panel">
+        <h2><span class="h2main" data-i18n="statsTitle">STATISTICS</span> <span data-i18n="statsSub">computed in the native kernel</span></h2>
+        <div class="stats-grid">
+          <div class="stat"><div class="k" data-i18n="stBytesK">Input / Output bytes</div><div class="v small" id="stBytesEl">—</div></div>
+          <div class="stat"><div class="k" data-i18n="stRecordsK">Records / Lines</div><div class="v" id="stRecordsEl">—</div></div>
+          <div class="stat"><div class="k" data-i18n="stMatchedK">Matched</div><div class="v" id="stMatchedEl">—</div></div>
+          <div class="stat"><div class="k" data-i18n="stEntropyK">Shannon entropy</div><div class="v" id="stEntropyEl">—</div></div>
+          <div class="stat"><div class="k" data-i18n="stDistinctK">Distinct bytes</div><div class="v" id="stDistinctEl">—</div></div>
+          <div class="stat"><div class="k" data-i18n="stRedactK">Redactions</div><div class="v small" id="stRedactEl">—</div></div>
+          <div class="stat"><div class="k" data-i18n="stNumericK">Numeric min / max / mean</div><div class="v small" id="stNumericEl">—</div></div>
+          <div class="stat"><div class="k" data-i18n="stTopK">Top tokens (mode 1)</div><div class="v small" id="stTopEl">—</div></div>
+        </div>
+        <label data-i18n="histLabel">Byte histogram (0–255) — flat = compressed/encrypted, spiky = text</label>
+        <canvas class="hist" id="histCanvas" width="1040" height="220"></canvas>
+      </div>
+
+      <div class="panel">
+        <h2><span class="h2main" data-i18n="receiptTitle">CRYPTOGRAPHIC AUDIT RECEIPT</span> <span data-i18n="receiptSub">FIPS 180-4 SHA-256</span></h2>
+        <label data-i18n="inShaLabel">Input SHA-256</label>
+        <div class="hash" id="inShaEl">—</div>
+        <label data-i18n="outShaLabel">Output SHA-256 (sanitized / decoded stream)</label>
+        <div class="hash" id="outShaEl">—</div>
+        <div class="hint" data-i18n="receiptHint">Anyone can recompute these digests offline (e.g. sha256sum) to verify the output came deterministically from the original file. The receipt JSON never contains your salt.</div>
+      </div>
+
+      <div class="ad-slot" id="adSlotEl"><span data-i18n="adSlotTitle">AD SLOT · 728×90</span><small data-i18n="adSlotSub">Static placement reserved. Remote ad scripts are blocked by this page's CSP (connect-src 'none'); to serve ads, load them in a sandboxed iframe on its own origin — see README.</small></div>
+    </div>
+  </div>
+
+  <div id="verifyViewEl" hidden>
+    <div class="panel">
+      <h2><span class="h2main" data-i18n="verifyTitle">VERIFY RECEIPT</span> <span data-i18n="verifySub">offline audit</span></h2>
+      <div class="hint" data-i18n="verifyHint">Drop an audit_receipt.json plus the original and/or sanitized file. Hashes are computed locally in this tab; nothing is uploaded.</div>
+      <div class="verify-file">
+        <label data-i18n="verifyReceiptLabel">Audit receipt (.json) — required</label>
+        <input type="file" id="verifyReceiptInput" accept=".json,application/json">
+        <div class="status" id="verifyReceiptNameEl">No file selected.</div>
+      </div>
+      <div class="verify-file">
+        <label data-i18n="verifyInputLabel">Original input file — optional</label>
+        <input type="file" id="verifyInputFileInput">
+        <div class="status" id="verifyInputNameEl">No file selected.</div>
+      </div>
+      <div class="verify-file">
+        <label data-i18n="verifyOutputLabel">Sanitized output file — optional for full two-way proof</label>
+        <input type="file" id="verifyOutputFileInput">
+        <div class="status" id="verifyOutputNameEl">No file selected.</div>
+      </div>
+      <div class="btn-row"><button type="button" class="small" id="verifyRunBtn" data-i18n="verifyBtn">Verify</button></div>
+      <div class="verify-banner" id="verifyResultEl" hidden></div>
+    </div>
+  </div>
+
+  <div class="footer-note">
+    <span data-i18n="footerPrivacy1">Privacy: your files are processed entirely in this browser tab by a local Web Worker. Nothing you load, type, or produce is uploaded anywhere — the Content-Security-Policy meta tag above sets connect-src 'none', so the browser itself refuses outbound connections. The only same-origin code files loaded are this page's engine scripts. Engine: ISO C++20 compiled to WebAssembly (src/engine.cpp); a pure-JS reference engine with identical semantics runs only if the WASM module cannot load.</span><br>
+    <span data-i18n="footerPrivacy2">Build your own deployable bundle with src/build.sh (Emscripten): resulting index.html + engine.js + engine.wasm drop onto any static host with zero server configuration.</span>
+  </div>
+  <div class="enterprise-footer">
+    <span data-i18n="enterpriseLeft">SECURITY PROOF: Zero network egress enforced via CSP (connect-src 'none'). Provided "AS IS" without warranty of any kind.</span>
+    <span class="right" data-i18n="enterpriseRight">ENTERPRISE / AUDIT / &gt;2GB CLI: Need air-gapped intranet/LGWAN deployment authorization, custom PII rules, or native C++20 CLI binary? Contact: (PLACEHOLDER_EMAIL)</span>
+  </div>
+</div>
+
+<script src="src/engine-wasm-data.js"></script>
+<script type="text/plain" id="fallbackSrcEl">
+/*__FB_START__*/
+// fallback-engine.js — pure-JS reference implementation of engine.cpp.
+//
+// Used ONLY when neither the Emscripten glue (engine.js) nor the raw
+// engine.wasm module can load in the worker (e.g. a preview environment
+// without a service worker for src/ files). Semantics mirror engine.cpp:
+// streaming carry-over, BMH-equivalent search (native indexOf), the same
+// finite-state PII detectors, SHA-256 + HMAC-SHA256, Shannon entropy,
+// top-K tokens, and the binary struct inspector. Exposes the same adapter
+// interface the worker uses for the WASM builds:
+//   init(cfg) / process(Uint8Array)->Uint8Array / finalizeAll()->Uint8Array
+//   stats()->object / dispose()
+(function (global) {
+  'use strict';
+
+  // ---------------------------------------------------------- SHA-256 --
+  const K = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+  ];
+  const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+  function Sha256() {
+    this.h = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+    this.len = 0;
+    this.buf = new Uint8Array(64);
+    this.buflen = 0;
+  }
+  Sha256.prototype._block = function (p) {
+    const w = new Array(64);
+    const dv = new DataView(p.buffer, p.byteOffset, 64);
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(i * 4);
+    for (let i = 16; i < 64; i++) {
+      const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+      const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+    }
+    let [a, b, c, d, e, f, g, h] = this.h;
+    for (let i = 0; i < 64; i++) {
+      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+      const ch = (e & f) ^ (~e & g);
+      const t1 = (h + S1 + ch + K[i] + w[i]) | 0;
+      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+      const mj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = (S0 + mj) | 0;
+      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+    }
+    this.h = [(this.h[0] + a) | 0, (this.h[1] + b) | 0, (this.h[2] + c) | 0, (this.h[3] + d) | 0,
+      (this.h[4] + e) | 0, (this.h[5] + f) | 0, (this.h[6] + g) | 0, (this.h[7] + h) | 0];
+  };
+  Sha256.prototype.update = function (data) {
+    this.len += data.length;
+    let off = 0;
+    while (off < data.length) {
+      const take = Math.min(data.length - off, 64 - this.buflen);
+      this.buf.set(data.subarray(off, off + take), this.buflen);
+      this.buflen += take; off += take;
+      if (this.buflen === 64) { this._block(this.buf); this.buflen = 0; }
+    }
+  };
+  Sha256.prototype.digestHex = function () {
+    const c = Object.create(Sha256.prototype);
+    c.h = this.h.slice(); c.len = this.len; c.buf = this.buf.slice(); c.buflen = this.buflen;
+    const bitsHi = Math.floor(c.len / 0x20000000), bitsLo = (c.len << 3) >>> 0;
+    const feed = (b) => { c.buf[c.buflen++] = b; if (c.buflen === 64) { c._block(c.buf); c.buflen = 0; } };
+    feed(0x80);
+    while (c.buflen !== 56) feed(0);
+    for (let i = 3; i >= 0; i--) feed((bitsHi >>> (8 * i)) & 255);
+    for (let i = 3; i >= 0; i--) feed((bitsLo >>> (8 * i)) & 255);
+    return c.h.map((x) => (x >>> 0).toString(16).padStart(8, '0')).join('');
+  };
+  function sha256Hex(bytes) { const s = new Sha256(); s.update(bytes); return s.digestHex(); }
+  function hmacHex(keyBytes, msgBytes) {
+    let k = keyBytes;
+    if (k.length > 64) { const s = new Sha256(); s.update(k); const hex = s.digestHex(); k = new Uint8Array(32); for (let i = 0; i < 32; i++) k[i] = parseInt(hex.substr(i * 2, 2), 16); }
+    const ipad = new Uint8Array(64), opad = new Uint8Array(64);
+    for (let i = 0; i < 64; i++) { const b = i < k.length ? k[i] : 0; ipad[i] = b ^ 0x36; opad[i] = b ^ 0x5c; }
+    const inner = new Sha256(); inner.update(ipad); inner.update(msgBytes);
+    const ih = inner.digestHex(); const ib = new Uint8Array(32);
+    for (let i = 0; i < 32; i++) ib[i] = parseInt(ih.substr(i * 2, 2), 16);
+    const outer = new Sha256(); outer.update(opad); outer.update(ib);
+    return outer.digestHex();
+  }
+
+  // ------------------------------------------------------- char helpers --
+  const isDigitC = (c) => c >= 48 && c <= 57;
+  const isAlphaC = (c) => (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
+  const isAlnumC = (c) => isAlphaC(c) || isDigitC(c);
+  const isHexC = (c) => isDigitC(c) || (c >= 65 && c <= 70) || (c >= 97 && c <= 102);
+  const lowerC = (c) => (c >= 65 && c <= 90) ? c + 32 : c;
+  const DOT = 46, AT = 64, COLON = 58, DASH = 45, UND = 95, PCT = 37, PLUS = 43, SPACE = 32;
+
+  function latin1Decode(bytes) {
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 16384) {
+      s += String.fromCharCode.apply(null, bytes.subarray(i, Math.min(i + 16384, bytes.length)));
+    }
+    return s;
+  }
+  function latin1Encode(str) {
+    const out = new Uint8Array(str.length);
+    for (let i = 0; i < str.length; i++) out[i] = str.charCodeAt(i) & 255;
+    return out;
+  }
+  function utf8Bytes(str) { return new TextEncoder().encode(str); }
+
+  // C printf %.6g
+  function fmtG6(v) {
+    if (Number.isNaN(v)) return 'nan';
+    if (!Number.isFinite(v)) return v > 0 ? 'inf' : '-inf';
+    if (v === 0) return '0';
+    const sign = v < 0 ? '-' : '';
+    const eStr = Math.abs(v).toExponential(5); // d.ddddde±X
+    const ePos = eStr.indexOf('e');
+    let digits = eStr.slice(0, ePos).replace('.', '').replace(/0+$/, '');
+    if (digits === '') digits = '0';
+    const exp = parseInt(eStr.slice(ePos + 1), 10);
+    if (exp < -4 || exp >= 6) {
+      const mant = digits.length > 1 ? digits[0] + '.' + digits.slice(1) : digits[0];
+      const es = (exp < 0 ? '-' : '+') + String(Math.abs(exp)).padStart(2, '0');
+      return sign + mant + 'e' + es;
+    }
+    if (exp >= 0) {
+      const intPart = digits.slice(0, exp + 1).padEnd(exp + 1, '0');
+      const frac = digits.slice(exp + 1);
+      return sign + intPart + (frac ? '.' + frac : '');
+    }
+    return sign + '0.' + '0'.repeat(-exp - 1) + digits;
+  }
+
+  // ------------------------------------------------------------ detectors --
+  // All operate on a latin1 string; return end index or -1.
+  function matchIpv4(s, i) {
+    const n = s.length;
+    if (i >= n || !isDigitC(s.charCodeAt(i))) return -1;
+    if (i > 0 && (isDigitC(s.charCodeAt(i - 1)) || s.charCodeAt(i - 1) === DOT)) return -1;
+    let p = i;
+    for (let oct = 0; oct < 4; oct++) {
+      let val = 0, cnt = 0;
+      while (p < n && isDigitC(s.charCodeAt(p)) && cnt < 3) { val = val * 10 + (s.charCodeAt(p) - 48); p++; cnt++; }
+      if (cnt === 0 || val > 255) return -1;
+      if (oct < 3) {
+        if (p >= n || s.charCodeAt(p) !== DOT) return -1;
+        p++;
+        if (p >= n || !isDigitC(s.charCodeAt(p))) return -1;
+      }
+    }
+    if (p < n && (isDigitC(s.charCodeAt(p)) || s.charCodeAt(p) === DOT)) return -1;
+    return p;
+  }
+  function matchEmail(s, i) {
+    const n = s.length;
+    if (i >= n || !isAlnumC(s.charCodeAt(i))) return -1;
+    let p = i;
+    while (p < n) { const c = s.charCodeAt(p); if (isAlnumC(c) || c === DOT || c === UND || c === PCT || c === PLUS || c === DASH) p++; else break; }
+    if (p >= n || s.charCodeAt(p) !== AT || p === i || s.charCodeAt(p - 1) === DOT) return -1;
+    let q = p + 1; const dstart = q;
+    while (q < n) { const c = s.charCodeAt(q); if (isAlnumC(c) || c === DOT || c === DASH) q++; else break; }
+    while (q > dstart && (s.charCodeAt(q - 1) === DOT || s.charCodeAt(q - 1) === DASH)) q--;
+    let lastDot = -1;
+    for (let k = dstart; k < q; k++) if (s.charCodeAt(k) === DOT) lastDot = k;
+    if (lastDot < 0 || lastDot === dstart) return -1;
+    if (q - (lastDot + 1) < 2) return -1;
+    for (let k = lastDot + 1; k < q; k++) if (!isAlphaC(s.charCodeAt(k))) return -1;
+    return q;
+  }
+  function luhnOk(dig) {
+    let sum = 0;
+    for (let i = 0; i < dig.length; i++) {
+      let d = dig.charCodeAt(dig.length - 1 - i) - 48;
+      if (i % 2 === 1) { d *= 2; if (d > 9) d -= 9; }
+      sum += d;
+    }
+    return sum % 10 === 0;
+  }
+  function matchCc(s, i) {
+    const n = s.length;
+    if (i >= n || !isDigitC(s.charCodeAt(i))) return -1;
+    if (i > 0 && isDigitC(s.charCodeAt(i - 1))) return -1;
+    let p = i, dig = '';
+    while (p < n) {
+      const c = s.charCodeAt(p);
+      if (isDigitC(c)) { dig += s[p]; p++; }
+      else if ((c === SPACE || c === DASH) && dig.length > 0 && p + 1 < n && isDigitC(s.charCodeAt(p + 1))) p++;
+      else break;
+    }
+    if (dig.length < 13 || dig.length > 19) return -1;
+    if (!luhnOk(dig)) return -1;
+    return p;
+  }
+  // Japanese enterprise PII. kind: 8 = MyNumber, 9 = Corporate Number, 10 = JP phone.
+  function myNumberOk(s, i) {  // s[i..i+11] are digits
+    let sum = 0;
+    for (let nn = 1; nn <= 11; nn++) {
+      const p = s.charCodeAt(i + 11 - nn) - 48;
+      const q = nn <= 6 ? nn + 1 : nn - 5;
+      sum += p * q;
+    }
+    const r = sum % 11;
+    const c = r <= 1 ? 0 : 11 - r;
+    return (s.charCodeAt(i + 11) - 48) === c;
+  }
+  function corpNumberOk(s, i) {  // s[i..i+12] are digits
+    let sum = 0;
+    for (let nn = 1; nn <= 12; nn++) {
+      const p = s.charCodeAt(i + 13 - nn) - 48;
+      sum += p * (nn % 2 === 1 ? 1 : 2);
+    }
+    const c = 9 - (sum % 9);
+    return (s.charCodeAt(i) - 48) === c;
+  }
+  function matchJp(s, i, info) {
+    const n = s.length;
+    if (i >= n || !isDigitC(s.charCodeAt(i))) return -1;
+    if (i > 0 && isDigitC(s.charCodeAt(i - 1))) return -1;
+    let runEnd = i;
+    while (runEnd < n && isDigitC(s.charCodeAt(runEnd))) runEnd++;
+    const L = runEnd - i;
+    const isMobilePrefix = s[i] === '0' && (s.startsWith('070', i) || s.startsWith('080', i) || s.startsWith('090', i));
+    if (L === 12 && myNumberOk(s, i)) { info.kind = 8; return runEnd; }
+    if (L === 13 && corpNumberOk(s, i)) { info.kind = 9; return runEnd; }
+    if (L === 11 && isMobilePrefix) { info.kind = 10; return runEnd; }
+    if (s.charCodeAt(i) !== 48) return -1;  // phones start with 0
+    const pats = [[3, 4, true], [2, 4, false], [3, 3, false], [4, 2, false]];
+    for (const [pre, mid, mobile] of pats) {
+      const p = i + pre;
+      if (runEnd !== p || p >= n || s.charCodeAt(p) !== DASH) continue;
+      if (mobile) { if (!isMobilePrefix) continue; }
+      else if (i + 1 >= n || s.charCodeAt(i + 1) === 48) continue;
+      const q = p + 1;
+      if (q + mid > n) continue;
+      let ok = true;
+      for (let k = 0; k < mid; k++) if (!isDigitC(s.charCodeAt(q + k))) ok = false;
+      if (!ok) continue;
+      const r = q + mid;
+      if (r >= n || s.charCodeAt(r) !== DASH) continue;
+      if (r + 5 > n) continue;
+      ok = true;
+      for (let k = 0; k < 4; k++) if (!isDigitC(s.charCodeAt(r + 1 + k))) ok = false;
+      if (!ok) continue;
+      const e = r + 5;
+      if (e < n && isDigitC(s.charCodeAt(e))) continue;
+      if (e < n && s.charCodeAt(e) === DASH && e + 1 < n && isDigitC(s.charCodeAt(e + 1))) continue;
+      info.kind = 10; return e;
+    }
+    return -1;
+  }
+  const isB64UrlC = (c) => isAlnumC(c) || c === DASH || c === UND;
+  function matchJwt(s, i) {
+    const n = s.length;
+    if (i + 2 >= n || s[i] !== 'e' || s[i + 1] !== 'y' || s[i + 2] !== 'J') return -1;
+    if (i > 0 && (isB64UrlC(s.charCodeAt(i - 1)) || s.charCodeAt(i - 1) === DOT)) return -1;
+    let p = i, segStart = i, dots = 0, ok = true;
+    while (p < n && (isB64UrlC(s.charCodeAt(p)) || s.charCodeAt(p) === DOT)) {
+      if (s.charCodeAt(p) === DOT) { if (p === segStart) ok = false; dots++; segStart = p + 1; }
+      p++;
+    }
+    while (p > i && s.charCodeAt(p - 1) === DOT) p--;
+    if (!ok || dots < 2 || dots > 3) return -1;
+    if (p - i < 20 || segStart >= p) return -1;
+    return p;
+  }
+  function matchIpv6(s, i) {
+    const n = s.length;
+    if (i >= n || !(isHexC(s.charCodeAt(i)) || s.charCodeAt(i) === COLON)) return -1;
+    if (i > 0 && (isHexC(s.charCodeAt(i - 1)) || s.charCodeAt(i - 1) === COLON)) return -1;
+    let p = i, groups = 0, dc = false, v4 = false, allTwo = true;
+    if (s.charCodeAt(p) === COLON) {
+      if (p + 1 < n && s.charCodeAt(p + 1) === COLON) { dc = true; p += 2; } else return -1;
+    }
+    while (p < n) {
+      const gs = p; let cnt = 0;
+      while (p < n && isHexC(s.charCodeAt(p)) && cnt < 4) { p++; cnt++; }
+      if (cnt === 0) {
+        if (s.charCodeAt(p) === COLON && p + 1 < n && s.charCodeAt(p + 1) === COLON && !dc) { dc = true; p += 2; continue; }
+        break;
+      }
+      if (p < n && isHexC(s.charCodeAt(p))) return -1;
+      groups++;
+      if (cnt !== 2) allTwo = false;
+      if (p < n && s.charCodeAt(p) === DOT) {
+        const vend = matchIpv4(s, gs);
+        if (vend < 0) return -1;
+        v4 = true; p = vend; break;
+      }
+      if (p < n && s.charCodeAt(p) === COLON) {
+        if (p + 1 < n && s.charCodeAt(p + 1) === COLON) {
+          if (dc) return -1;
+          dc = true; p += 2;
+          if (p >= n) break;
+          continue;
+        }
+        p++;
+        if (p >= n) return -1;
+        continue;
+      }
+      break;
+    }
+    if (groups === 0) return (dc && p - i === 2) ? p : -1;
+    if (!(dc || groups >= 5 || v4)) return -1;
+    if (allTwo && groups === 6 && !dc && !v4) return -1;
+    if (p < n && (isHexC(s.charCodeAt(p)) || s.charCodeAt(p) === COLON)) return -1;
+    return p;
+  }
+  const isTokenC = (c) => isAlnumC(c) || c === DOT || c === UND || c === 126 || c === PLUS || c === 47 || c === 61 || c === DASH;
+  function startsCI(s, i, word) {
+    if (i + word.length > s.length) return false;
+    for (let j = 0; j < word.length; j++) if (lowerC(s.charCodeAt(i + j)) !== lowerC(word.charCodeAt(j))) return false;
+    return true;
+  }
+  const SECRET_KEYS = ['password', 'passwd', 'api_key', 'apikey', 'api-key', 'secret', 'access_token', 'auth_token', 'token'];
+  function matchApiKey(s, i) {
+    const n = s.length;
+    if (i > 0) { const pc = s.charCodeAt(i - 1); if (isAlnumC(pc) || pc === UND || pc === DASH) return -1; }
+    const tokenRun = (p, minLen) => { let q = p; while (q < n && isTokenC(s.charCodeAt(q))) q++; return (q - p >= minLen) ? q : -1; };
+    if (startsCI(s, i, 'bearer')) {
+      let p = i + 6;
+      if (p < n && (s.charCodeAt(p) === SPACE || s.charCodeAt(p) === 9)) {
+        while (p < n && (s.charCodeAt(p) === SPACE || s.charCodeAt(p) === 9)) p++;
+        const e = tokenRun(p, 10); if (e > 0) return e;
+      }
+    }
+    for (const k of SECRET_KEYS) {
+      if (!startsCI(s, i, k)) continue;
+      let p = i + k.length;
+      while (p < n && s.charCodeAt(p) === SPACE) p++;
+      if (p < n && (s.charCodeAt(p) === 61 || s.charCodeAt(p) === COLON)) {
+        p++;
+        while (p < n && s.charCodeAt(p) === SPACE) p++;
+        let q = p;
+        while (q < n) { const c = s.charCodeAt(q); if (c === SPACE || c === 9 || c === 10 || c === 13 || c === 34 || c === 39 || c === 44) break; q++; }
+        if (q - p >= 4) return q;
+      }
+    }
+    if (startsCI(s, i, 'sk-')) { const e = tokenRun(i + 3, 16); if (e > 0) return e; }
+    if (startsCI(s, i, 'ghp_')) { const e = tokenRun(i + 4, 20); if (e > 0) return e; }
+    if (s[i] === 'x' && s[i + 1] === 'o' && s[i + 2] === 'x' && 'baprs'.indexOf(s[i + 3]) >= 0 && s[i + 4] === '-') {
+      const e = tokenRun(i + 5, 10); if (e > 0) return e;
+    }
+    if (s.substr(i, 4) === 'AKIA' && i + 20 <= n) {
+      let ok = true;
+      for (let k = i + 4; k < i + 20; k++) { const c = s.charCodeAt(k); if (!((c >= 65 && c <= 90) || isDigitC(c))) { ok = false; break; } }
+      if (ok) return i + 20;
+    }
+    return -1;
+  }
+
+  // --------------------------------------------------------------- engine --
+  const DET = { EMAIL: 1, IPV4: 2, IPV6: 4, CC: 8, JWT: 16, CUSTOM: 32, APIKEY: 64, JP: 128 };
+  const WIDTH_SIZES = [1, 2, 4, 8, 4, 8, 4, 8];
+
+  function createFallbackEngine() {
+    const E = {
+      mode: 1, action: 0, detectors: 0xff, width: 2, endianBig: 0, stride: 0,
+      offsetSkip: 0, filterOnly: 1, pattern: '', patBytes: new Uint8Array(0), patIsHex: false,
+      patStr: '', keywords: [], salt: '',
+      inSha: new Sha256(), outSha: new Sha256(), carryStr: '', carryBin: new Uint8Array(0),
+      finalized: false, inputBytes: 0, outputBytes: 0, totalLines: 0, matchedLines: 0,
+      matchedOcc: 0, redactions: 0, cEmail: 0, cIpv4: 0, cIpv6: 0, cCc: 0, cJwt: 0, cCustom: 0,
+      cApiKey: 0, cJpMy: 0, cJpCorp: 0, cJpPhone: 0, hist: new Array(256).fill(0), records: 0, trailingBytes: 0, skippedOffset: 0,
+      numMin: 0, numMax: 0, numSum: 0, numCount: 0, numNan: 0, topTokens: new Map(),
+    };
+    const effStride = () => { const ws = WIDTH_SIZES[E.width & 7]; return E.stride <= 0 ? ws : Math.max(E.stride, ws); };
+
+    function rebuildPattern() {
+      E.patBytes = new Uint8Array(0); E.patIsHex = false; E.patStr = '';
+      if (E.mode === 1) {
+        const p = E.pattern;
+        const hexPrefix = p.length > 4 && p.slice(0, 4) === 'hex:';
+        const oxPrefix = p.length > 2 && p.slice(0, 2).toLowerCase() === '0x';
+        if (hexPrefix || oxPrefix) {
+          const hex = p.slice(hexPrefix ? 4 : 2).replace(/\s/g, '');
+          if (hex.length > 0 && hex.length % 2 === 0 && /^[0-9a-fA-F]+$/.test(hex)) {
+            E.patIsHex = true;
+            E.patBytes = new Uint8Array(hex.length / 2);
+            for (let i = 0; i < E.patBytes.length; i++) E.patBytes[i] = parseInt(hex.substr(i * 2, 2), 16);
+          }
+        }
+        if (!E.patIsHex) E.patBytes = utf8Bytes(E.pattern);
+        E.patStr = latin1Decode(E.patBytes);
+      } else if (E.mode === 2) {
+        E.keywords = E.pattern.split(/[\n,]/).map((w) => w.trim().toLowerCase()).filter((w) => w.length > 0);
+      }
+    }
+    function noteTopTokens(line) {
+      if (E.patIsHex) return;
+      const re = /[A-Za-z0-9_]{2,}/g;
+      let m;
+      while ((m = re.exec(line)) !== null) {
+        if (E.topTokens.size >= 8192 && !E.topTokens.has(m[0])) break;
+        const tok = m[0].slice(0, 32);
+        E.topTokens.set(tok, (E.topTokens.get(tok) || 0) + 1);
+      }
+    }
+    function countOccurrences(line) {
+      if (!E.patStr) return 0;
+      let cnt = 0, pos = 0;
+      while (true) {
+        const idx = line.indexOf(E.patStr, pos);
+        if (idx < 0) break;
+        cnt++; pos = idx + 1;
+      }
+      return cnt;
+    }
+    // returns latin1 output string for one line (no newline)
+    function filterLine(content) {
+      E.totalLines++;
+      const occ = E.patStr ? countOccurrences(content) : 0;
+      const matched = !E.patStr ? true : occ > 0;
+      if (matched) {
+        E.matchedLines++; E.matchedOcc += occ;
+        if (E.patStr) noteTopTokens(content);
+      }
+      return (matched || !E.filterOnly) ? content : null;
+    }
+    function replacementFor(spanStr) {
+      if (E.action === 1) {
+        return 'TOK_' + hmacHex(utf8Bytes(E.salt), latin1Encode(spanStr)).slice(0, 12);
+      }
+      return '[REDACTED]';
+    }
+    function matchCustom(s, i) {
+      if (!E.keywords.length) return -1;
+      if (i > 0 && isAlnumC(s.charCodeAt(i - 1))) return -1;
+      for (const kw of E.keywords) {
+        if (i + kw.length > s.length) continue;
+        let ok = true;
+        for (let j = 0; j < kw.length; j++) if (lowerC(s.charCodeAt(i + j)) !== kw.charCodeAt(j)) { ok = false; break; }
+        if (!ok) continue;
+        const after = i + kw.length;
+        if (after < s.length && isAlnumC(s.charCodeAt(after))) continue;
+        return after;
+      }
+      return -1;
+    }
+    function sanitizeLine(content) {
+      E.totalLines++;
+      let out = '', i = 0;
+      const n = content.length;
+      while (i < n) {
+        let end = -1, kind = 0;
+        const jpInfo = { kind: 0 };
+        if ((E.detectors & DET.CUSTOM) && (end = matchCustom(content, i)) > 0) kind = 6;
+        else if ((E.detectors & DET.JWT) && (end = matchJwt(content, i)) > 0) kind = 5;
+        else if ((E.detectors & DET.APIKEY) && (end = matchApiKey(content, i)) > 0) kind = 7;
+        else if ((E.detectors & DET.EMAIL) && (end = matchEmail(content, i)) > 0) kind = 1;
+        else if ((E.detectors & DET.IPV4) && (end = matchIpv4(content, i)) > 0) kind = 2;
+        else if ((E.detectors & DET.IPV6) && (end = matchIpv6(content, i)) > 0) kind = 3;
+        else if ((E.detectors & DET.JP) && (end = matchJp(content, i, jpInfo)) > 0) kind = jpInfo.kind;
+        else if ((E.detectors & DET.CC) && (end = matchCc(content, i)) > 0) kind = 4;
+        if (kind) {
+          out += replacementFor(content.slice(i, end));
+          E.redactions++;
+          if (kind === 1) E.cEmail++; else if (kind === 2) E.cIpv4++; else if (kind === 3) E.cIpv6++;
+          else if (kind === 4) E.cCc++; else if (kind === 5) E.cJwt++; else if (kind === 6) E.cCustom++;
+          else if (kind === 8) E.cJpMy++; else if (kind === 9) E.cJpCorp++; else if (kind === 10) E.cJpPhone++;
+          else E.cApiKey++;
+          i = end;
+        } else { out += content[i]; i++; }
+      }
+      return out;
+    }
+    function processLines(isFinal, outParts) {
+      let start = 0;
+      while (true) {
+        const nl = E.carryStr.indexOf('\n', start);
+        if (nl < 0) break;
+        const hasCr = nl > start && E.carryStr.charCodeAt(nl - 1) === 13;
+        const content = E.carryStr.slice(start, hasCr ? nl - 1 : nl);
+        const r = E.mode === 1 ? filterLine(content) : sanitizeLine(content);
+        if (r !== null) outParts.push(r + (hasCr ? '\r' : '') + '\n');
+        start = nl + 1;
+      }
+      if (!isFinal && E.carryStr.length - start > (1 << 20)) {
+        let content = E.carryStr.slice(start);
+        const hasCr = content.endsWith('\r');
+        if (hasCr) content = content.slice(0, -1);
+        const r = E.mode === 1 ? filterLine(content) : sanitizeLine(content);
+        if (r !== null) outParts.push(r + (hasCr ? '\r' : ''));
+        start = E.carryStr.length;
+      }
+      if (isFinal && E.carryStr.length > start) {
+        let content = E.carryStr.slice(start);
+        const hasCr = content.endsWith('\r');
+        if (hasCr) content = content.slice(0, -1);
+        const r = E.mode === 1 ? filterLine(content) : sanitizeLine(content);
+        if (r !== null) outParts.push(r + (hasCr ? '\r' : ''));
+        start = E.carryStr.length;
+      }
+      E.carryStr = E.carryStr.slice(start);
+    }
+    function noteNumeric(v) {
+      if (Number.isNaN(v)) { E.numNan++; return; }
+      if (E.numCount === 0 || v < E.numMin) E.numMin = v;
+      if (E.numCount === 0 || v > E.numMax) E.numMax = v;
+      E.numSum += v; E.numCount++;
+    }
+    function readIntAt(dv, off, size, big) {
+      let v = 0n;
+      if (big) { for (let i = 0; i < size; i++) v = (v << 8n) | BigInt(dv.getUint8(off + i)); }
+      else { for (let i = size - 1; i >= 0; i--) v = (v << 8n) | BigInt(dv.getUint8(off + i)); }
+      return v;
+    }
+    function processBinaryParts(isFinal, outParts) {
+      const stride = effStride();
+      const ws = WIDTH_SIZES[E.width & 7];
+      let start = 0;
+      const dv = new DataView(E.carryBin.buffer, E.carryBin.byteOffset, E.carryBin.byteLength);
+      while (E.carryBin.length - start >= stride) {
+        const recOff = E.skippedOffset + E.records * stride;
+        const hexParts = [];
+        for (let i = 0; i < stride; i++) hexParts.push(dv.getUint8(start + i).toString(16).padStart(2, '0'));
+        const rawLE = readIntAt(dv, start, ws, false);
+        const rawBE = readIntAt(dv, start, ws, true);
+        const chosen = E.endianBig ? rawBE : rawLE;
+        let mid = '';
+        const u = (x) => x.toString();
+        if (E.width === 0) { mid = 'u8=' + u(rawLE); noteNumeric(Number(rawLE)); }
+        else if (E.width === 1) { mid = 'u16le=' + u(rawLE) + ' u16be=' + u(rawBE) + ' i16le=' + u(BigInt.asIntN(16, rawLE)); noteNumeric(Number(chosen)); }
+        else if (E.width === 2) {
+          const fbits = Number(E.endianBig ? rawBE : rawLE);
+          const fbuf = new ArrayBuffer(4); new DataView(fbuf).setUint32(0, fbits); const f = new DataView(fbuf).getFloat32(0);
+          mid = 'u32le=' + u(rawLE) + ' u32be=' + u(rawBE) + ' i32le=' + u(BigInt.asIntN(32, rawLE)) + ' f32=' + fmtG6(f);
+          if (chosen <= 4102444800n) mid += ' ts=' + new Date(Number(chosen) * 1000).toISOString().slice(0, 19) + 'Z';
+          noteNumeric(Number(chosen));
+        } else if (E.width === 3) {
+          const fbuf = new ArrayBuffer(8); new DataView(fbuf).setBigUint64(0, chosen); const dval = new DataView(fbuf).getFloat64(0);
+          mid = 'u64le=' + u(rawLE) + ' u64be=' + u(rawBE) + ' i64le=' + u(BigInt.asIntN(64, rawLE)) + ' f64=' + fmtG6(dval);
+          noteNumeric(Number(chosen) > 1.8e308 ? NaN : Number(chosen));
+        } else if (E.width === 4) {
+          const fbuf = new ArrayBuffer(4); const fd = new DataView(fbuf); fd.setUint32(0, Number(chosen)); const f = fd.getFloat32(0);
+          mid = 'f32=' + fmtG6(f) + ' bits=0x' + chosen.toString(16).toUpperCase().padStart(8, '0');
+          noteNumeric(f);
+        } else if (E.width === 5) {
+          const fbuf = new ArrayBuffer(8); new DataView(fbuf).setBigUint64(0, chosen); const dval = new DataView(fbuf).getFloat64(0);
+          mid = 'f64=' + fmtG6(dval) + ' bits=0x' + chosen.toString(16).toUpperCase().padStart(16, '0');
+          noteNumeric(dval);
+        } else if (E.width === 6) {
+          mid = chosen <= 4102444800n ? 'ts32=' + new Date(Number(chosen) * 1000).toISOString().slice(0, 19) + 'Z raw=' + u(chosen) : 'ts32=out-of-range raw=' + u(chosen);
+          noteNumeric(Number(chosen));
+        } else {
+          mid = chosen <= 4102444800n ? 'ts64=' + new Date(Number(chosen) * 1000).toISOString().slice(0, 19) + 'Z raw=' + u(chosen) : 'ts64=out-of-range raw=' + u(chosen);
+          noteNumeric(Number(chosen));
+        }
+        let ascii = '';
+        for (let i = 0; i < stride; i++) {
+          const c = dv.getUint8(start + i);
+          if (c >= 32 && c <= 126) { if (c === 34 || c === 92) ascii += '\\'; ascii += String.fromCharCode(c); }
+          else ascii += '.';
+        }
+        outParts.push(recOff.toString(16).toUpperCase().padStart(8, '0') + '  ' + hexParts.join(' ') + '  ' + mid + '  ascii="' + ascii + '"\n');
+        E.records++;
+        start += stride;
+      }
+      if (start > 0) E.carryBin = E.carryBin.slice(start);
+      if (isFinal && E.carryBin.length > 0) {
+        E.trailingBytes = E.carryBin.length;
+        const off = E.skippedOffset + E.records * stride;
+        outParts.push('# trailing ' + E.carryBin.length + ' byte(s) at 0x' + off.toString(16).toUpperCase().padStart(8, '0') + ': incomplete record discarded\n');
+        E.carryBin = new Uint8Array(0);
+      }
+    }
+    function emit(parts) {
+      const str = parts.join('');
+      const bytes = latin1Encode(str);
+      if (bytes.length) { E.outSha.update(bytes); E.outputBytes += bytes.length; }
+      return bytes;
+    }
+    return {
+      init(cfg) {
+        E.mode = cfg.mode || 1;
+        E.action = cfg.action || 0;
+        E.detectors = cfg.mask != null ? cfg.mask : 0xff;
+        E.width = cfg.width != null ? cfg.width : 2;
+        E.endianBig = cfg.endianBig ? 1 : 0;
+        E.stride = cfg.stride || 0;
+        E.offsetSkip = parseInt(String(cfg.offset || '0'), 10) || 0;
+        E.filterOnly = cfg.filterOnly != null ? cfg.filterOnly : 1;
+        E.pattern = cfg.pattern || '';
+        E.salt = cfg.salt || '';
+        E.inSha = new Sha256(); E.outSha = new Sha256();
+        E.carryStr = ''; E.carryBin = new Uint8Array(0);
+        E.finalized = false;
+        E.inputBytes = 0; E.outputBytes = 0; E.totalLines = 0; E.matchedLines = 0; E.matchedOcc = 0;
+        E.redactions = 0; E.cEmail = 0; E.cIpv4 = 0; E.cIpv6 = 0; E.cCc = 0; E.cJwt = 0; E.cCustom = 0; E.cApiKey = 0;
+        E.cJpMy = 0; E.cJpCorp = 0; E.cJpPhone = 0;
+        E.hist = new Array(256).fill(0);
+        E.records = 0; E.trailingBytes = 0; E.skippedOffset = 0;
+        E.numMin = 0; E.numMax = 0; E.numSum = 0; E.numCount = 0; E.numNan = 0;
+        E.topTokens = new Map();
+        rebuildPattern();
+      },
+      process(data) {
+        if (E.finalized || !data || !data.length) return new Uint8Array(0);
+        E.inSha.update(data);
+        E.inputBytes += data.length;
+        for (let i = 0; i < data.length; i++) E.hist[data[i]]++;
+        const parts = [];
+        if (E.mode === 3) {
+          let off = 0;
+          if (E.offsetSkip > 0) {
+            const d = Math.min(E.offsetSkip, data.length);
+            off = d; E.offsetSkip -= d; E.skippedOffset += d;
+          }
+          if (off < data.length) {
+            const merged = new Uint8Array(E.carryBin.length + (data.length - off));
+            merged.set(E.carryBin, 0); merged.set(data.subarray(off), E.carryBin.length);
+            E.carryBin = merged;
+          }
+          processBinaryParts(false, parts);
+        } else {
+          E.carryStr += latin1Decode(data);
+          processLines(false, parts);
+        }
+        return emit(parts);
+      },
+      finalizeAll() {
+        if (E.finalized) return new Uint8Array(0);
+        const parts = [];
+        if (E.mode === 3) processBinaryParts(true, parts);
+        else processLines(true, parts);
+        E.finalized = true;
+        return emit(parts);
+      },
+      stats() {
+        let entropy = 0, distinct = 0;
+        if (E.inputBytes > 0) {
+          for (let i = 0; i < 256; i++) {
+            if (!E.hist[i]) continue;
+            distinct++;
+            const p = E.hist[i] / E.inputBytes;
+            entropy -= p * Math.log2(p);
+          }
+        }
+        const top = Array.from(E.topTokens.entries())
+          .sort((a, b) => (b[1] - a[1]) || (a[0] < b[0] ? -1 : 1))
+          .slice(0, 10)
+          .map(([token, count]) => ({ token, count }));
+        return {
+          mode: E.mode, action: E.action, width: E.width, endianBig: E.endianBig, stride: effStride(),
+          inputBytes: E.inputBytes, outputBytes: E.outputBytes,
+          totalLines: E.totalLines, matchedLines: E.matchedLines, matchedOccurrences: E.matchedOcc,
+          redactions: E.redactions, email: E.cEmail, ipv4: E.cIpv4, ipv6: E.cIpv6,
+          creditCard: E.cCc, jwt: E.cJwt, custom: E.cCustom, apiKey: E.cApiKey,
+          jpMyNumber: E.cJpMy, jpCorpNumber: E.cJpCorp, jpPhone: E.cJpPhone,
+          records: E.records, trailingBytes: E.trailingBytes, skippedOffsetBytes: E.skippedOffset,
+          carryBytes: E.mode === 3 ? E.carryBin.length : E.carryStr.length,
+          distinctBytes: distinct, distinct, entropy,
+          numCount: E.numCount, numNan: E.numNan,
+          min: E.numCount ? E.numMin : 0, max: E.numCount ? E.numMax : 0,
+          mean: E.numCount ? E.numSum / E.numCount : 0,
+          hist: E.hist.slice(), topTokens: top,
+          inputSha256: E.inSha.digestHex(), outputSha256: E.outSha.digestHex(),
+          finalized: E.finalized,
+        };
+      },
+      dispose() {},
+    };
+  }
+
+  global.createFallbackEngine = createFallbackEngine;
+  if (typeof module !== 'undefined' && module.exports) module.exports = { createFallbackEngine };
+})(typeof self !== 'undefined' ? self : globalThis);
+
+/*__FB_END__*/
+</script>
+<script>
+function engineWorkerMain() {
+  'use strict';
+  var adapter = null;
+  var backendName = '';
+  var cancelled = false;
+
+  function u8Of(mod) { return mod.HEAPU8; }
+
+  function makeEmscriptenAdapter(mod) {
+    var bufPtr = 0, bufCap = 0;
+    function ensureBuf(n) {
+      if (bufCap < n) {
+        if (bufPtr) mod._free(bufPtr);
+        bufPtr = mod._malloc(n);
+        bufCap = n;
+      }
+    }
+    function setStr(fnName, str) {
+      var bytes = new TextEncoder().encode(str || '');
+      var p = mod._malloc(bytes.length + 1);
+      mod.HEAPU8.set(bytes, p);
+      mod.HEAPU8[p + bytes.length] = 0;
+      mod[fnName](p);
+      mod._free(p);
+    }
+    function copyOut(len) {
+      if (!len) return new Uint8Array(0);
+      var ptr = mod._get_output_ptr();
+      return mod.HEAPU8.slice(ptr, ptr + len);
+    }
+    return {
+      init: function (cfg) {
+        mod._engine_init(cfg.mode, cfg.action, cfg.mask, cfg.width, cfg.endianBig, cfg.stride, cfg.filterOnly);
+        setStr('_engine_set_pattern', cfg.pattern);
+        setStr('_engine_set_salt', cfg.salt);
+        setStr('_engine_set_offset_str', String(cfg.offset || 0));
+      },
+      process: function (piece) {
+        ensureBuf(Math.max(1, piece.length));
+        mod.HEAPU8.set(piece, bufPtr);
+        var len = mod._engine_process_chunk(bufPtr, piece.length);
+        return copyOut(len);
+      },
+      finalizeAll: function () { return copyOut(mod._engine_finalize()); },
+      stats: function () { return JSON.parse(mod.UTF8ToString(mod._get_stats_json())); },
+      dispose: function () { if (bufPtr) { try { mod._free(bufPtr); } catch (e) {} bufPtr = 0; } },
+    };
+  }
+
+  function makeRawAdapter(exports) {
+    var mem = exports.memory;
+    var bufPtr = 0, bufCap = 0;
+    function heap() { return new Uint8Array(mem.buffer); }
+    function ensureBuf(n) {
+      if (bufCap < n) {
+        if (bufPtr) exports.free(bufPtr);
+        bufPtr = exports.malloc(n);
+        bufCap = n;
+      }
+    }
+    function setStr(fnName, str) {
+      var bytes = new TextEncoder().encode(str || '');
+      var p = exports.malloc(bytes.length + 1);
+      heap().set(bytes, p);
+      heap()[p + bytes.length] = 0;
+      exports[fnName](p);
+      exports.free(p);
+    }
+    function copyOut(len) {
+      if (!len) return new Uint8Array(0);
+      var ptr = exports.get_output_ptr();
+      return heap().slice(ptr, ptr + len);
+    }
+    return {
+      init: function (cfg) {
+        exports.engine_init(cfg.mode, cfg.action, cfg.mask, cfg.width, cfg.endianBig, cfg.stride, cfg.filterOnly);
+        setStr('engine_set_pattern', cfg.pattern);
+        setStr('engine_set_salt', cfg.salt);
+        setStr('engine_set_offset_str', String(cfg.offset || 0));
+      },
+      process: function (piece) {
+        ensureBuf(Math.max(1, piece.length));
+        heap().set(piece, bufPtr);
+        var len = exports.engine_process_chunk(bufPtr, piece.length);
+        return copyOut(len);
+      },
+      finalizeAll: function () { return copyOut(exports.engine_finalize()); },
+      stats: function () {
+        var p = exports.get_stats_json();
+        var h = heap(), e = p;
+        while (h[e]) e++;
+        return JSON.parse(new TextDecoder().decode(h.subarray(p, e)));
+      },
+      dispose: function () { if (bufPtr) { try { exports.free(bufPtr); } catch (e) {} bufPtr = 0; } },
+    };
+  }
+
+  function wasiImports(getExports) {
+    function dv() { return new DataView(getExports().memory.buffer); }
+    function u8() { return new Uint8Array(getExports().memory.buffer); }
+    var wasi = {
+      proc_exit: function (code) { throw new Error('wasi proc_exit ' + code); },
+      fd_write: function (fd, iovs, iovsLen, resPtr) {
+        var d = dv(), total = 0;
+        for (var i = 0; i < iovsLen; i++) total += d.getUint32(iovs + i * 8 + 4, true);
+        d.setUint32(resPtr, total, true);
+        return 0;
+      },
+      fd_read: function (fd, iovs, len, resPtr) { dv().setUint32(resPtr, 0, true); return 0; },
+      fd_close: function () { return 0; },
+      fd_seek: function (fd, off, whence, resPtr) { dv().setBigUint64(resPtr, BigInt(0), true); return 0; },
+      fd_fdstat_get: function (fd, ptr) { u8()[ptr] = 2; return 0; },
+      fd_filestat_get: function () { return 0; },
+      fd_prestat_get: function () { return 8; },
+      fd_prestat_dir_name: function () { return 8; },
+      args_sizes_get: function (a, b) { var d = dv(); d.setUint32(a, 0, true); d.setUint32(b, 0, true); return 0; },
+      args_get: function () { return 0; },
+      environ_sizes_get: function (a, b) { var d = dv(); d.setUint32(a, 0, true); d.setUint32(b, 0, true); return 0; },
+      environ_get: function () { return 0; },
+      clock_res_get: function (id, ptr) { dv().setBigUint64(ptr, BigInt(1), true); return 0; },
+      clock_time_get: function (id, prec, ptr) { dv().setBigUint64(ptr, BigInt(Date.now()) * BigInt(1000000), true); return 0; },
+      random_get: function (ptr, len) { crypto.getRandomValues(u8().subarray(ptr, ptr + len)); return 0; },
+      sched_yield: function () { return 0; },
+    };
+    return new Proxy({ wasi_snapshot_preview1: wasi }, {
+      get: function (t, k) { return k in t ? t[k] : {}; },
+    });
+  }
+
+  function tryImport(urls) {
+    for (var i = 0; i < (urls || []).length; i++) {
+      try { importScripts(urls[i]); return urls[i]; } catch (e) { /* try next candidate */ }
+    }
+    return null;
+  }
+
+  async function loadAdapter(msg) {
+    var stageErrors = [];
+    var glueUrl = tryImport(msg.glueUrls);
+    if (glueUrl && typeof self.createEngine === 'function') {
+      try {
+        var mod = await self.createEngine({ print: function () {}, printErr: function () {} });
+        backendName = 'C++20 WASM (Emscripten glue)';
+        return makeEmscriptenAdapter(mod);
+      } catch (e) { stageErrors.push('emscripten: ' + String(e && e.message || e)); }
+    } else {
+      stageErrors.push('emscripten glue not found');
+    }
+    if (msg.wasmBuffer) {
+      try {
+        var holder = { exports: null };
+        var imports = wasiImports(function () { return holder.exports; });
+        var res = await WebAssembly.instantiate(msg.wasmBuffer, imports);
+        holder.exports = res.instance.exports;
+        if (holder.exports._initialize) holder.exports._initialize();
+        backendName = 'C++20 WASM (native module)';
+        return makeRawAdapter(holder.exports);
+      } catch (e) { stageErrors.push('raw wasm: ' + String(e && e.message || e)); }
+    } else {
+      stageErrors.push('raw wasm: no bytes received');
+    }
+    var fbUrl = tryImport(msg.fallbackUrls);
+    if (typeof self.createFallbackEngine === 'function') {
+      backendName = 'JS reference engine (fallback)' + (stageErrors.length ? ' · wasm failed: ' + stageErrors.join(' | ').slice(0, 220) : '');
+      return self.createFallbackEngine();
+    }
+    if (fbUrl && typeof self.createFallbackEngine === 'function') {
+      backendName = 'JS reference engine (fallback)' + (stageErrors.length ? ' · wasm failed: ' + stageErrors.join(' | ').slice(0, 220) : '');
+      return self.createFallbackEngine();
+    }
+    stageErrors.push('js fallback not found');
+    throw new Error(stageErrors.join(' · '));
+  }
+
+  async function runJob(file, cfg) {
+    cancelled = false;
+    try {
+      adapter.init(cfg);
+      var total = file.size;
+      var CHUNK = 16 * 1024 * 1024;
+      var sub = 4 * 1024 * 1024;
+      if (cfg.mode === 3) {
+        var ws = [1, 2, 4, 8, 4, 8, 4, 8][cfg.width || 0];
+        var stride = Math.max(cfg.stride || 0, ws);
+        sub = Math.min(1024 * 1024, Math.max(64 * 1024, stride * 16384));
+      } else if (cfg.mode === 2) {
+        sub = 2 * 1024 * 1024;
+      }
+      var t0 = performance.now();
+      var dec = new TextDecoder('utf-8');
+      var partial = '';
+      var preview = [];
+      var lastPost = 0;
+      function feedPreview(outBytes) {
+        partial += dec.decode(outBytes, { stream: true });
+        var idx;
+        while ((idx = partial.indexOf('\n')) >= 0) {
+          if (preview.length < 200) preview.push(partial.slice(0, idx));
+          partial = partial.slice(idx + 1);
+          if (preview.length >= 200 && partial.length > 65536) partial = '';
+        }
+        if (partial.length > 262144) partial = partial.slice(-65536);
+      }
+      for (var start = 0; start < total && !cancelled; start += CHUNK) {
+        var buf = await file.slice(start, Math.min(start + CHUNK, total)).arrayBuffer();
+        var all = new Uint8Array(buf);
+        for (var o = 0; o < all.length && !cancelled; o += sub) {
+          var piece = all.subarray(o, Math.min(o + sub, all.length));
+          var out = adapter.process(piece);
+          if (out && out.length) {
+            feedPreview(out);
+            self.postMessage({ type: 'output', data: out.buffer }, [out.buffer]);
+          }
+        }
+        var processed = start + all.length;
+        var now = performance.now();
+        if (now - lastPost > 120 || processed >= total) {
+          lastPost = now;
+          var st = null;
+          try { st = adapter.stats(); } catch (e) {}
+          self.postMessage({
+            type: 'progress', processedBytes: processed, totalBytes: total,
+            elapsedMs: now - t0, stats: st, preview: preview.slice(),
+          });
+        }
+      }
+      if (cancelled) {
+        self.postMessage({ type: 'done', cancelled: true, elapsedMs: performance.now() - t0 });
+        return;
+      }
+      var tail = adapter.finalizeAll();
+      if (tail && tail.length) {
+        feedPreview(tail);
+        self.postMessage({ type: 'output', data: tail.buffer }, [tail.buffer]);
+      }
+      partial += dec.decode();
+      if (partial && preview.length < 200) preview.push(partial);
+      var finalStats = adapter.stats();
+      self.postMessage({
+        type: 'done', cancelled: false, elapsedMs: performance.now() - t0,
+        stats: finalStats, preview: preview.slice(),
+      });
+    } catch (err) {
+      self.postMessage({ type: 'error', message: String((err && err.message) || err) });
+    }
+  }
+
+  self.onmessage = async function (ev) {
+    var m = ev.data;
+    if (m.type === 'cancel') { cancelled = true; return; }
+    if (m.type === 'init') {
+      try { adapter = await loadAdapter(m); } catch (e) { adapter = null; self.postMessage({ type: 'error', message: 'No engine could be loaded. ' + String(e && e.message || e) }); return; }
+      if (!adapter) {
+        self.postMessage({ type: 'error', message: 'No engine could be loaded: Emscripten glue, raw WASM module, and JS fallback all failed.' });
+        return;
+      }
+      self.postMessage({ type: 'ready', backend: backendName });
+      return;
+    }
+    if (m.type === 'run') {
+      if (!adapter) { self.postMessage({ type: 'error', message: 'Engine not ready.' }); return; }
+      await runJob(m.file, m.config);
+    }
+  };
+}
+
+(function () {
+  'use strict';
+  function boot() {
+    var $ = function (id) { return document.getElementById(id); };
+    var els = {
+      telRate: $('telRateEl'), telRows: $('telRowsEl'), telHeap: $('telHeapEl'),
+      telBackend: $('telBackendEl'), telAudit: $('telAuditEl'),
+      dropZone: $('dropZoneEl'), fileInput: $('fileInput'), fileInfo: $('fileInfoEl'),
+      sampleLog: $('sampleLogBtn'), sampleBin: $('sampleBinBtn'),
+      streamDisk: $('streamDiskChk'), streamDiskHint: $('streamDiskHint'),
+      run: $('runBtn'), stop: $('stopBtn'), download: $('downloadBtn'),
+      progressFill: $('progressFillEl'), status: $('statusEl'),
+      receipt: $('receiptBtn'), copyReceipt: $('copyReceiptBtn'),
+      preview: $('previewEl'), previewCount: $('previewCountEl'),
+      stBytes: $('stBytesEl'), stRecords: $('stRecordsEl'), stMatched: $('stMatchedEl'),
+      stEntropy: $('stEntropyEl'), stDistinct: $('stDistinctEl'), stRedact: $('stRedactEl'),
+      stNumeric: $('stNumericEl'), stTop: $('stTopEl'),
+      hist: $('histCanvas'), inSha: $('inShaEl'), outSha: $('outShaEl'),
+      pattern: $('patternInput'), filterOnly: $('filterOnlyChk'),
+      action: $('actionSel'), salt: $('saltInput'), keywords: $('keywordsInput'),
+      width: $('widthSel'), endian: $('endianSel'), stride: $('strideInput'), offset: $('offsetInput'),
+      mode1Opts: $('mode1OptsEl'), mode2Opts: $('mode2OptsEl'), mode3Opts: $('mode3OptsEl'),
+    };
+    var dets = { email: $('detEmail'), ipv4: $('detIpv4'), ipv6: $('detIpv6'), cc: $('detCc'), jwt: $('detJwt'), custom: $('detCustom'), apikey: $('detApiKey'), jp: $('detJp') };
+    // ------------------------------------------------------------ i18n --
+    const I18N = {
+      en: {
+        docTitle: "Zero-Trust Local Binary & Log Engine",
+        subtitle: "C++20 \u2192 WEBASSEMBLY \u00b7 STREAMING 16 MB SLICES \u00b7 SHA-256 AUDIT RECEIPTS \u00b7 NO SERVER, NO UPLOAD",
+        telEgress: "NET EGRESS", telEgressVal: "0 BYTES (AIR-GAPPED)", telRate: "THROUGHPUT", telRows: "ROWS/S",
+        telHeap: "WASM HEAP", telEngine: "ENGINE", telAudit: "SHA-256 AUDIT",
+        telReady: "READY", telStreaming: "STREAMING", telError: "ERROR", telSealed: "SEALED \u2713",
+        cspBadgeOk: "[AIR-GAPPED: connect-src 'none' ENFORCED | 0 BYTES EGRESS]",
+        cspBadgeFail: "[CSP WARNING: connect-src 'none' NOT FOUND]",
+        panelMode: "01 \u00b7 MODE", panelModeSub: "deterministic kernels",
+        mode1Name: "1 \u00b7 FAST_FILTER_AGGREGATE", mode1Desc: "Boyer-Moore-Horspool search, entropy, top-K tokens",
+        mode2Name: "2 \u00b7 PII_ZERO_TRUST_SANITIZER", mode2Desc: "Finite-state redaction / HMAC tokenization, no regex",
+        mode3Name: "3 \u00b7 BINARY_HEX_STRUCT_INSPECTOR", mode3Desc: "Endianness, float, timestamp decoding at stride",
+        patternLabel: "Search pattern (substring, or hex:DEADBEEF / 0xDEADBEEF for raw bytes)",
+        filterOnly: "Output matched lines only",
+        mode1Hint: "Empty pattern = aggregate-only pass-through. Uncheck to keep every line while still counting matches.",
+        actionLabel: "Sanitization action",
+        actionRedact: "REDACT \u2014 replace with the REDACTED marker",
+        actionHmac: "HMAC_TOKENIZE \u2014 TOK_ + 12 hex of HMAC-SHA256(salt, value)",
+        saltLabel: "Ephemeral salt (HMAC key \u2014 stays in this tab, never exported)",
+        saltPh: "type a local salt to preserve joins across files",
+        keywordsLabel: "Custom keywords (one per line or comma-separated)", keywordsPh: "hunter2, internal-codename",
+        detectorsLabel: "Detectors", detEmail: "Email", detIpv4: "IPv4", detIpv6: "IPv6",
+        detCc: "Credit card (Luhn)", detJwt: "JWT", detCustom: "Custom keywords",
+        detApiKey: "Bearer / API keys / secrets", detJp: "JP Gov/Corp IDs & Phone",
+        mode2Hint: "HMAC tokens are deterministic per salt: the same value maps to the same token in every file, so joins survive sanitization.",
+        widthLabel: "Primary type", endianLabel: "Byte order", endianLE: "Little-endian", endianBE: "Big-endian",
+        strideLabel: "Record stride in bytes (blank = type size)", stridePh: "auto",
+        offsetLabel: "Start offset in bytes (decimal)",
+        mode3Hint: "Each record prints offset, hex, decoded value(s), timestamp when plausible, and printable ASCII side-by-side.",
+        panelInput: "02 \u00b7 INPUT", panelInputSub: "local file only", dropBig: "DROP FILE HERE",
+        dropSub: "CSV \u00b7 JSONL \u00b7 SYSLOG \u00b7 RAW BINARY \u2014 streamed in 16 MB slices, never read as text",
+        noFile: "No file loaded.", loadLog: "Load log sample", loadBin: "Load binary sample",
+        streamDisk: "Stream output directly to disk (File System Access API, Chromium)",
+        streamDiskHint: "Recommended for multi-GB outputs. Otherwise output is assembled as a local Blob download at the end.",
+        panelRun: "03 \u00b7 RUN", runBtn: "\u25b6 Process", stopBtn: "\u25a0 Stop",
+        downloadBtn: "\u2193 Output file", outputFile: "\u2193 Output file", outputSavedDisk: "\u2193 Output saved to disk",
+        statusIdle: "Idle. Load a file or a sample, then press Process.",
+        receiptBtn: "\u2193 Audit receipt (.json)", copyReceiptBtn: "Copy receipt",
+        previewTitle: "PREVIEW", previewCount: "first 200 output rows", previewEmpty: "\u2014 no output yet \u2014",
+        statsTitle: "STATISTICS", statsSub: "computed in the native kernel",
+        stBytesK: "Input / Output bytes", stRecordsK: "Records / Lines", stMatchedK: "Matched",
+        stEntropyK: "Shannon entropy", stDistinctK: "Distinct bytes", stRedactK: "Redactions",
+        stNumericK: "Numeric min / max / mean", stTopK: "Top tokens (mode 1)",
+        histLabel: "Byte histogram (0\u2013255) \u2014 flat = compressed/encrypted, spiky = text",
+        receiptTitle: "CRYPTOGRAPHIC AUDIT RECEIPT", receiptSub: "FIPS 180-4 SHA-256",
+        inShaLabel: "Input SHA-256", outShaLabel: "Output SHA-256 (sanitized / decoded stream)",
+        receiptHint: "Anyone can recompute these digests offline (e.g. sha256sum) to verify the output came deterministically from the original file. The receipt JSON never contains your salt.",
+        adSlotTitle: "AD SLOT \u00b7 728\u00d790",
+        adSlotSub: "Static placement reserved. Remote ad scripts are blocked by this page's CSP (connect-src 'none'); to serve ads, load them in a sandboxed iframe on its own origin \u2014 see README.",
+        footerPrivacy1: "Privacy: your files are processed entirely in this browser tab by a local Web Worker. Nothing you load, type, or produce is uploaded anywhere \u2014 the Content-Security-Policy meta tag above sets connect-src 'none', so the browser itself refuses outbound connections. The only same-origin code files loaded are this page's engine scripts. Engine: ISO C++20 compiled to WebAssembly (src/engine.cpp); a pure-JS reference engine with identical semantics runs only if the WASM module cannot load.",
+        footerPrivacy2: "Build your own deployable bundle with src/build.sh (Emscripten): resulting index.html + engine.js + engine.wasm drop onto any static host with zero server configuration.",
+        enterpriseLeft: "SECURITY PROOF: Zero network egress enforced via CSP (connect-src 'none'). Provided \"AS IS\" without warranty of any kind.",
+        enterpriseRight: "ENTERPRISE / AUDIT / >2GB CLI: Need air-gapped intranet/LGWAN deployment authorization, custom PII rules, or native C++20 CLI binary? Contact: (PLACEHOLDER_EMAIL)",
+        viewProcessor: "Processor", viewVerify: "Verify receipt",
+        verifyTitle: "VERIFY RECEIPT", verifySub: "offline audit",
+        verifyHint: "Drop an audit_receipt.json plus the original and/or sanitized file. Hashes are computed locally in this tab; nothing is uploaded.",
+        verifyReceiptLabel: "Audit receipt (.json) \u2014 required", verifyInputLabel: "Original input file \u2014 optional",
+        verifyOutputLabel: "Sanitized output file \u2014 optional for full two-way proof",
+        verifyBtn: "Verify", verifyNoFile: "No file selected.",
+        fileReadyA: "File ready (", fileReadyB: "). Press Process \u2014 everything stays in this tab.",
+        sampleLogLabel: "sample.log (generated in-tab)", sampleBinLabel: "sample.bin (generated in-tab)",
+        binSampleLoaded: "Binary sample loaded and Mode 3 selected (timestamp32, little-endian). Press Process.",
+        workerError: "Worker error: ", errorPrefix: "Error: ",
+        stoppedA: "Stopped by user after ", stoppedB: "s. Partial output discarded.",
+        doneA: "Done in ", doneB: "s \u00b7 ", doneC: " processed \u00b7 ", doneD: " MB/s (measured in the worker).",
+        engineReadyA: "Engine ready: ", diskWriteFailed: "Disk write failed: ",
+        streamingToDisk: "Streaming output directly to disk: ", saveCancelled: "Save cancelled \u2014 run aborted.",
+        savePickerFailA: "Could not open save picker (", savePickerFailB: "); falling back to Blob download.",
+        startingEngine: "Starting worker engine\u2026", processingA: "Processing ", processingB: " in the worker (16 MB slices)\u2026",
+        stopping: "Stopping after current chunk\u2026", receiptCopied: "Audit receipt copied to clipboard.",
+        clipboardUnavailable: "Clipboard unavailable in this context \u2014 use the receipt download button.",
+        previewProcessing: "\u2014 processing\u2026 first 200 output rows will appear here \u2014",
+        previewCountA: "first ", previewCountB: " output rows (of stream)",
+        wordLines: "lines", wordOcc: "occ", wordMode: "mode", rowsPerSec: "rows/s",
+        sizeGuardShort: "2.0 GB limit exceeded \u2014 processing halted before allocation.",
+        sizeGuard: "[2.0 GB MEMORY GUARD] File exceeds the 2.0 GB browser Wasm linear-memory cap; processing halted before allocation to keep this tab stable.\nEnterprise users: use the Native C++20 CLI Binary (2GB\u20131TB+ streaming edition) for large evidence files.",
+        vNeedReceipt: "[FAIL] Drop an audit_receipt.json first.",
+        vBadJson: "[FAIL] Receipt file is not valid JSON.",
+        vBadFields: "[FAIL] Receipt is missing input/output SHA-256 digests.",
+        vReceiptOk: "[PASS] Audit receipt structure valid (well-formed JSON with SHA-256 digests).",
+        vHashing: "Computing SHA-256 locally\u2026",
+        vOutputPass: "[PASS] Output SHA-256 matches audit receipt.",
+        vOutputFail: "[FAIL] Output SHA-256 does NOT match audit receipt.",
+        vInputPass: "[PASS] Input SHA-256 matches audit receipt.",
+        vInputFail: "[FAIL] Input SHA-256 does NOT match audit receipt.",
+        vLineagePass: "[PASS] Deterministic lineage confirmed.",
+        vTooLarge: "[FAIL] File too large for in-browser hash verification (>512 MB).",
+        vNoSubtle: "[FAIL] WebCrypto (crypto.subtle) is unavailable in this context."
+      },
+      ja: {
+        docTitle: "ゼロトラスト・ローカルバイナリ＆ログエンジン",
+        subtitle: "C++20 \u2192 WebAssembly \u00b7 16 MBスライスでストリーミング \u00b7 SHA-256監査レシート \u00b7 サーバーなし、アップロードなし",
+        telEgress: "ネットワーク送信", telEgressVal: "0バイト（エアギャップ）", telRate: "スループット", telRows: "行/秒",
+        telHeap: "WASMヒープ", telEngine: "エンジン", telAudit: "SHA-256監査",
+        telReady: "準備完了", telStreaming: "処理中", telError: "エラー", telSealed: "封印済み \u2713",
+        cspBadgeOk: "[エアギャップ：connect-src 'none' 強制中 | 送信0バイト]",
+        cspBadgeFail: "[CSP警告：connect-src 'none' が見つかりません]",
+        panelMode: "01 \u00b7 モード", panelModeSub: "決定論的カーネル",
+        mode1Name: "1 \u00b7 高速フィルター集計", mode1Desc: "Boyer-Moore-Horspool検索、エントロピー、トップKトークン",
+        mode2Name: "2 \u00b7 PIIゼロトラスト・サニタイザー", mode2Desc: "有限状態の秘匿化／HMACトークン化、正規表現なし",
+        mode3Name: "3 \u00b7 バイナリ構造インスペクター", mode3Desc: "エンディアン、float、タイムスタンプのデコード",
+        patternLabel: "検索パターン（部分文字列、または生バイト用 hex:DEADBEEF / 0xDEADBEEF）",
+        filterOnly: "一致した行のみを出力",
+        mode1Hint: "パターンが空の場合は集計のみのパススルー。全行を残したまま一致を数えたい場合はチェックを外してください。",
+        actionLabel: "サニタイズ処理",
+        actionRedact: "秘匿化 \u2014 REDACTEDマーカーに置換",
+        actionHmac: "HMACトークン化 \u2014 HMAC-SHA256(salt, 値) の先頭12桁hexをTOK_接頭辞で付与",
+        saltLabel: "一時ソルト（HMACキー \u2014 このタブ内のみ、外部にエクスポートされません）",
+        saltPh: "ファイル間で結合を維持するためのローカルソルトを入力",
+        keywordsLabel: "カスタムキーワード（1行に1語、またはカンマ区切り）", keywordsPh: "hunter2, internal-codename",
+        detectorsLabel: "検出器", detEmail: "メールアドレス", detIpv4: "IPv4", detIpv6: "IPv6",
+        detCc: "クレジットカード（Luhn）", detJwt: "JWT", detCustom: "カスタムキーワード",
+        detApiKey: "Bearer／APIキー／シークレット", detJp: "JP Gov/Corp IDs & Phone（マイナンバー・法人番号・電話）",
+        mode2Hint: "HMACトークンはソルトごとに決定論的です。同じ値はいずれのファイルでも同じトークンになるため、サニタイズ後も結合が維持されます。",
+        widthLabel: "主タイプ", endianLabel: "バイトオーダー", endianLE: "リトルエンディアン", endianBE: "ビッグエンディアン",
+        strideLabel: "レコードストライド（バイト数、空白＝型サイズ）", stridePh: "自動",
+        offsetLabel: "開始オフセット（バイト数、10進）",
+        mode3Hint: "各レコードについて、オフセット、16進表示、デコード値、妥当な場合はタイムスタンプ、表示可能なASCIIを並べて表示します。",
+        panelInput: "02 \u00b7 入力", panelInputSub: "ローカルファイルのみ", dropBig: "ここにファイルをドロップ",
+        dropSub: "CSV \u00b7 JSONL \u00b7 SYSLOG \u00b7 生バイナリ \u2014 16 MBスライスでストリーミング、テキストとして読み込まれません",
+        noFile: "ファイルが読み込まれていません。", loadLog: "ログサンプルを読み込む", loadBin: "バイナリサンプルを読み込む",
+        streamDisk: "出力をディスクへ直接ストリーミング（File System Access API、Chromium）",
+        streamDiskHint: "数GBの出力に推奨します。それ以外の場合は、終了時にローカルBlobダウンロードとして組み立てられます。",
+        panelRun: "03 \u00b7 実行", runBtn: "\u25b6 処理開始", stopBtn: "\u25a0 停止",
+        downloadBtn: "\u2193 出力ファイル", outputFile: "\u2193 出力ファイル", outputSavedDisk: "\u2193 出力をディスクに保存済み",
+        statusIdle: "待機中。ファイルまたはサンプルを読み込み、「処理開始」を押してください。",
+        receiptBtn: "\u2193 監査レシート (.json)", copyReceiptBtn: "レシートをコピー",
+        previewTitle: "プレビュー", previewCount: "出力の先頭200行", previewEmpty: "\u2014 まだ出力がありません \u2014",
+        statsTitle: "統計", statsSub: "ネイティブカーネルで計算",
+        stBytesK: "入力／出力バイト数", stRecordsK: "レコード／行数", stMatchedK: "一致数",
+        stEntropyK: "シャノンエントロピー", stDistinctK: "相異なるバイト数", stRedactK: "秘匿化件数",
+        stNumericK: "数値 min / max / mean", stTopK: "トップトークン（モード1）",
+        histLabel: "バイトヒストグラム（0\u2013255）\u2014 平坦＝圧縮/暗号化、スパイク状＝テキスト",
+        receiptTitle: "暗号監査レシート", receiptSub: "FIPS 180-4 SHA-256",
+        inShaLabel: "入力SHA-256", outShaLabel: "出力SHA-256（サニタイズ／デコード済みストリーム）",
+        receiptHint: "誰でもオフラインで（例：sha256sum）これらのダイジェストを再計算し、出力が元のファイルから決定論的に生成されたことを検証できます。レシートJSONにソルトが含まれることは決してありません。",
+        adSlotTitle: "広告枠 \u00b7 728\u00d790",
+        adSlotSub: "静的配置を予約しています。リモート広告スクリプトはこのページのCSP（connect-src 'none'）でブロックされます。広告を表示するには、別オリジンのサンドボックスiframeで読み込んでください（README参照）。",
+        footerPrivacy1: "プライバシー：ファイルはすべてローカルWeb Workerによりこのブラウザタブ内で処理されます。読み込んだもの、入力したもの、生成したものがアップロードされることはありません。上記のContent-Security-Policyメタタグが connect-src 'none' を設定しているため、ブラウザ自体が外部接続を拒否します。読み込まれる同一オリジンのコードはこのページのエンジンスクリプトのみです。エンジン：ISO C++20をWebAssemblyにコンパイル（src/engine.cpp）。同一セマンティクスの純JSリファレンスエンジンは、WASMモジュールが読み込めない場合にのみ動作します。",
+        footerPrivacy2: "src/build.sh（Emscripten）でデプロイ可能なバンドルをビルドできます。生成される index.html + engine.js + engine.wasm を任意の静的ホストに置くだけで、サーバー設定不要で動作します。",
+        enterpriseLeft: "セキュリティ証明：CSP（connect-src 'none'）によりネットワーク送信ゼロを強制しています。本ソフトウェアは一切の保証なく「現状のまま」提供されます。",
+        enterpriseRight: "エンタープライズ／監査／2GB超CLI：エアギャップ型イントラネット／LGWAN導入許諾、カスタムPIIルール、またはネイティブC++20 CLIバイナリをご希望の場合はお問い合わせください： (PLACEHOLDER_EMAIL)",
+        viewProcessor: "プロセッサ", viewVerify: "レシート検証",
+        verifyTitle: "レシート検証", verifySub: "オフライン監査",
+        verifyHint: "audit_receipt.json と、元のファイルおよび／またはサニタイズ済みファイルをドロップしてください。ハッシュはこのタブ内でローカルに計算され、アップロードされることはありません。",
+        verifyReceiptLabel: "監査レシート (.json) \u2014 必須", verifyInputLabel: "元の入力ファイル \u2014 任意",
+        verifyOutputLabel: "サニタイズ済み出力ファイル \u2014 双方向証明する場合は任意",
+        verifyBtn: "検証する", verifyNoFile: "ファイルが選択されていません。",
+        fileReadyA: "ファイルの準備ができました（", fileReadyB: "）。「処理開始」を押してください \u2014 すべてこのタブ内で完結します。",
+        sampleLogLabel: "sample.log（タブ内で生成）", sampleBinLabel: "sample.bin（タブ内で生成）",
+        binSampleLoaded: "バイナリサンプルを読み込み、モード3を選択しました（timestamp32、リトルエンディアン）。「処理開始」を押してください。",
+        workerError: "ワーカーエラー： ", errorPrefix: "エラー： ",
+        stoppedA: "ユーザーにより停止しました（", stoppedB: "秒）。部分出力は破棄されます。",
+        doneA: "完了：", doneB: "秒 \u00b7 ", doneC: " を処理 \u00b7 ", doneD: " MB/s（ワーカーで実測）。",
+        engineReadyA: "エンジン準備完了： ", diskWriteFailed: "ディスク書き込みに失敗しました： ",
+        streamingToDisk: "出力をディスクへ直接ストリーミング中： ", saveCancelled: "保存がキャンセルされました \u2014 実行を中止します。",
+        savePickerFailA: "保存ピッカーを開けませんでした（", savePickerFailB: "）。Blobダウンロードにフォールバックします。",
+        startingEngine: "ワーカーエンジンを起動しています\u2026", processingA: "", processingB: " をワーカーで処理しています（16 MBスライス）\u2026",
+        stopping: "現在のチャンク後に停止しています\u2026", receiptCopied: "監査レシートをクリップボードにコピーしました。",
+        clipboardUnavailable: "このコンテキストではクリップボードを利用できません \u2014 レシートのダウンロードボタンを使用してください。",
+        previewProcessing: "\u2014 処理中\u2026 出力の先頭200行がここに表示されます \u2014",
+        previewCountA: "出力の先頭 ", previewCountB: " 行（ストリーム全体のうち）",
+        wordLines: "行", wordOcc: "件", wordMode: "モード", rowsPerSec: "行/秒",
+        sizeGuardShort: "2.0 GB上限を超えています \u2014 アロケーション前に処理を停止しました。",
+        sizeGuard: "[2.0 GBメモリガード] ファイルサイズがブラウザWasmのリニアメモリ上限（2.0 GB）を超えているため、タブの安定性のためアロケーション前に処理を停止しました。\nエンタープライズ向け：大容量の証跡ファイルには Native C++20 CLI Binary（2GB\u20131TB以上ストリーミング版）をご利用ください。",
+        vNeedReceipt: "[FAIL] 先に audit_receipt.json をドロップしてください。",
+        vBadJson: "[FAIL] レシートファイルが有効なJSONではありません。",
+        vBadFields: "[FAIL] レシートに入力／出力のSHA-256ダイジェストがありません。",
+        vReceiptOk: "[PASS] 監査レシートの構造は有効です（整形式JSON＋SHA-256ダイジェスト）。",
+        vHashing: "SHA-256をローカルで計算しています\u2026",
+        vOutputPass: "[PASS] 出力SHA-256は監査レシートと一致します。",
+        vOutputFail: "[FAIL] 出力SHA-256は監査レシートと一致しません。",
+        vInputPass: "[PASS] 入力SHA-256は監査レシートと一致します。",
+        vInputFail: "[FAIL] 入力SHA-256は監査レシートと一致しません。",
+        vLineagePass: "[PASS] 決定論的な系統（lineage）が確認できました。",
+        vTooLarge: "[FAIL] ファイルが大きすぎてブラウザ内ハッシュ検証できません（>512 MB）。",
+        vNoSubtle: "[FAIL] このコンテキストではWebCrypto（crypto.subtle）が利用できません。"
+      }
+    };
+    var lang = ((navigator.language || "").toLowerCase().indexOf("ja") === 0) ? "ja" : "en";
+    function t(key) { var d = I18N[lang] || I18N.en; return d[key] != null ? d[key] : (I18N.en[key] != null ? I18N.en[key] : key); }
+    function checkCspBadge() {
+      var badge = document.getElementById("cspBadgeEl");
+      if (!badge) return;
+      var meta = document.querySelector('meta[http-equiv="Content-Security-Policy"]');
+      var content = meta ? (meta.getAttribute("content") || "") : "";
+      var ok = /connect-src\s+'none'/.test(content);
+      badge.hidden = false;
+      badge.textContent = ok ? t("cspBadgeOk") : t("cspBadgeFail");
+      badge.classList.toggle("bad", !ok);
+    }
+    function applyLang() {
+      document.documentElement.lang = lang === "ja" ? "ja" : "en";
+      document.title = t("docTitle");
+      var nodes = document.querySelectorAll("[data-i18n]");
+      for (var i = 0; i < nodes.length; i++) nodes[i].textContent = t(nodes[i].getAttribute("data-i18n"));
+      var phs = document.querySelectorAll("[data-i18n-ph]");
+      for (var j = 0; j < phs.length; j++) phs[j].setAttribute("placeholder", t(phs[j].getAttribute("data-i18n-ph")));
+      var enB = document.getElementById("langEnBtn"), jaB = document.getElementById("langJaBtn");
+      if (enB) enB.classList.toggle("active", lang === "en");
+      if (jaB) jaB.classList.toggle("active", lang === "ja");
+      checkCspBadge();
+    }
+    function setLang(l) { lang = l; applyLang(); }
+    // ---- view switching (Processor / Verify) ----
+    function wireViews() {
+      var procBtn = document.getElementById("viewProcBtn"), verBtn = document.getElementById("viewVerifyBtn");
+      var procEl = document.getElementById("processorViewEl"), verEl = document.getElementById("verifyViewEl");
+      function show(verify) {
+        if (procEl) procEl.hidden = verify;
+        if (verEl) verEl.hidden = !verify;
+        if (procBtn) procBtn.classList.toggle("active", !verify);
+        if (verBtn) verBtn.classList.toggle("active", verify);
+      }
+      if (procBtn) procBtn.addEventListener("click", function () { show(false); });
+      if (verBtn) verBtn.addEventListener("click", function () { show(true); });
+      show(false);
+    }
+    // ---- offline receipt verifier ----
+    var verifyFiles = { receipt: null, input: null, output: null };
+    function wireVerifyInput(inputId, nameId, key) {
+      var inp = document.getElementById(inputId);
+      if (!inp) return;
+      inp.addEventListener("change", function () {
+        verifyFiles[key] = (inp.files && inp.files[0]) ? inp.files[0] : null;
+        var nm = document.getElementById(nameId);
+        if (nm) nm.textContent = verifyFiles[key] ? verifyFiles[key].name : t("verifyNoFile");
+      });
+    }
+    async function sha256File(file) {
+      if (!window.crypto || !crypto.subtle) throw new Error("nosubtle");
+      if (file.size > 536870912) throw new Error("toolarge");
+      var buf = await file.arrayBuffer();
+      var dig = await crypto.subtle.digest("SHA-256", buf);
+      var hex = "";
+      var arr = new Uint8Array(dig);
+      for (var i = 0; i < arr.length; i++) hex += ("0" + arr[i].toString(16)).slice(-2);
+      return hex;
+    }
+    function wireVerifier() {
+      wireVerifyInput("verifyReceiptInput", "verifyReceiptNameEl", "receipt");
+      wireVerifyInput("verifyInputFileInput", "verifyInputNameEl", "input");
+      wireVerifyInput("verifyOutputFileInput", "verifyOutputNameEl", "output");
+      var btn = document.getElementById("verifyRunBtn");
+      var box = document.getElementById("verifyResultEl");
+      if (!btn || !box) return;
+      btn.addEventListener("click", async function () {
+        function show(lines, pass) {
+          box.hidden = false;
+          box.className = "verify-banner " + (pass ? "pass" : "fail");
+          box.textContent = lines.join("\n");
+        }
+        if (!verifyFiles.receipt) { show([t("vNeedReceipt")], false); return; }
+        var receipt;
+        try { receipt = JSON.parse(await verifyFiles.receipt.text()); }
+        catch (e) { show([t("vBadJson")], false); return; }
+        var inSha = (receipt.input && receipt.input.sha256) || (receipt.stats && receipt.stats.inputSha256) || receipt.inputSha256 || "";
+        var outSha = (receipt.output && receipt.output.sha256) || (receipt.stats && receipt.stats.outputSha256) || receipt.outputSha256 || "";
+        inSha = String(inSha).toLowerCase(); outSha = String(outSha).toLowerCase();
+        if (!/^[0-9a-f]{64}$/.test(inSha) || !/^[0-9a-f]{64}$/.test(outSha)) { show([t("vBadFields")], false); return; }
+        var lines = [t("vReceiptOk")];
+        var allPass = true;
+        try {
+          if (verifyFiles.output) {
+            lines.push(t("vHashing"));
+            box.hidden = false; box.className = "verify-banner"; box.textContent = lines.join("\n");
+            var oh = await sha256File(verifyFiles.output);
+            var oOk = oh === outSha; if (!oOk) allPass = false;
+            lines.push(oOk ? t("vOutputPass") : t("vOutputFail"));
+          }
+          if (verifyFiles.input) {
+            lines.push(t("vHashing"));
+            box.hidden = false; box.className = "verify-banner"; box.textContent = lines.join("\n");
+            var ih = await sha256File(verifyFiles.input);
+            var iOk = ih === inSha; if (!iOk) allPass = false;
+            lines.push(iOk ? t("vInputPass") : t("vInputFail"));
+            if (iOk && ohOk()) lines.push(t("vLineagePass"));
+          }
+          function ohOk() { return verifyFiles.output ? lines.indexOf(t("vOutputPass")) >= 0 : false; }
+          if (!verifyFiles.input && !verifyFiles.output) lines.push(t("verifyHint"));
+          show(lines, allPass);
+        } catch (e) {
+          lines.push(e && e.message === "toolarge" ? t("vTooLarge") : (e && e.message === "nosubtle" ? t("vNoSubtle") : String(e && e.message || e)));
+          show(lines, false);
+        }
+      });
+    }
+    var langEn = document.getElementById("langEnBtn"), langJa = document.getElementById("langJaBtn");
+    if (langEn) langEn.addEventListener("click", function () { setLang("en"); });
+    if (langJa) langJa.addEventListener("click", function () { setLang("ja"); });
+    wireViews();
+    wireVerifier();
+    applyLang();
+    document.addEventListener("DOMContentLoaded", checkCspBadge);
+
+
+    var state = {
+      file: null, worker: null, workerReady: null, running: false,
+      backend: '', parts: [], writer: null, writerChain: Promise.resolve(),
+      outputUrl: null, lastStats: null, lastCfg: null, receiptText: '', wasmB64: null,
+      runStartedAt: 0,
+    };
+    window.__zt = {
+      getStats: function () { return state.lastStats; },
+      getBackend: function () { return state.backend; },
+      isRunning: function () { return state.running; },
+      getLastError: function () { return state.lastError || ''; },
+    };
+
+    function fmtBytes(n) {
+      if (n == null || isNaN(n)) return '—';
+      if (n < 1024) return n + ' B';
+      if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+      if (n < 1073741824) return (n / 1048576).toFixed(2) + ' MB';
+      return (n / 1073741824).toFixed(2) + ' GB';
+    }
+    function setStatus(msg, isErr) {
+      els.status.textContent = msg;
+      els.status.classList.toggle('err', !!isErr);
+    }
+    function currentMode() {
+      var r = document.querySelector('input[name="ztMode"]:checked');
+      return r ? parseInt(r.value, 10) : 2;
+    }
+    function syncModePanels() {
+      var m = currentMode();
+      els.mode1Opts.hidden = m !== 1;
+      els.mode2Opts.hidden = m !== 2;
+      els.mode3Opts.hidden = m !== 3;
+    }
+    document.querySelectorAll('input[name="ztMode"]').forEach(function (r) {
+      r.addEventListener('change', syncModePanels);
+    });
+    syncModePanels();
+
+    function setMode(m) {
+      var r = document.querySelector('input[name="ztMode"][value="' + m + '"]');
+      if (r) { r.checked = true; syncModePanels(); }
+    }
+
+    function gatherCfg() {
+      var mode = currentMode();
+      var mask = 0;
+      if (dets.email.checked) mask |= 1;
+      if (dets.ipv4.checked) mask |= 2;
+      if (dets.ipv6.checked) mask |= 4;
+      if (dets.cc.checked) mask |= 8;
+      if (dets.jwt.checked) mask |= 16;
+      if (dets.custom.checked) mask |= 32;
+      if (dets.apikey.checked) mask |= 64;
+      if (dets.jp && dets.jp.checked) mask |= 128;
+      return {
+        mode: mode,
+        action: parseInt(els.action.value, 10) || 0,
+        mask: mask,
+        pattern: mode === 1 ? els.pattern.value : (mode === 2 ? els.keywords.value : ''),
+        salt: els.salt.value,
+        filterOnly: els.filterOnly.checked ? 1 : 0,
+        width: parseInt(els.width.value, 10) || 0,
+        endianBig: els.endian.value === 'BE' ? 1 : 0,
+        stride: parseInt(els.stride.value || '0', 10) || 0,
+        offset: (els.offset.value || '0').trim() || '0',
+      };
+    }
+
+    function setFile(file, label) {
+      state.file = file;
+      if (state.outputUrl) { URL.revokeObjectURL(state.outputUrl); state.outputUrl = null; }
+      els.download.classList.add('disabled');
+      els.receipt.disabled = true;
+      els.copyReceipt.disabled = true;
+      els.run.disabled = !file || state.running;
+      els.fileInfo.textContent = file
+        ? (label || file.name) + ' · ' + fmtBytes(file.size) + (file.type ? ' · ' + file.type : '')
+        : t('noFile');
+      if (file) setStatus(t('fileReadyA') + fmtBytes(file.size) + t('fileReadyB'));
+    }
+
+    function makeLogSample() {
+      var seed = 987654321;
+      function rnd() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed; }
+      var lines = [];
+      for (var i = 0; i < 120; i++) {
+        var ts = '2026-01-01T10:' + String(i % 60).padStart(2, '0') + ':' + String((i * 7) % 60).padStart(2, '0') + 'Z';
+        var kind = i % 6;
+        if (kind === 0) lines.push(ts + ' INFO  user=user' + i + '@example' + (i % 7) + '.com connect from 192.168.' + (i % 200) + '.' + ((i * 7) % 250 + 1) + ' session ok');
+        else if (kind === 1) lines.push(ts + ' ERROR payment card=4111 1111 1111 1111 declined reason=insufficient_funds');
+        else if (kind === 2) lines.push(ts + ' DEBUG auth Bearer abcdef0123456789tokenvalue jwt=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3AAAA');
+        else if (kind === 3) lines.push(ts + ' WARN  peer 2001:db8::' + (i + 1).toString(16) + ' retry password=hunter2_' + i);
+        else if (kind === 4) lines.push(ts + ' INFO  heartbeat node=eu-west-' + (i % 4) + ' uptime=' + i + 's lag=3ms');
+        else lines.push(ts + ' ERROR upstream timeout marker=DEADBEEF attempt=' + (i % 3 + 1) + ' trace=9f2ac41');
+      }
+      lines.push('2026-01-01T10:59:59Z INFO  shopping card=1234 5678 9012 3456 (invalid Luhn, kept)');
+      lines.push('2026-01-01T10:59:59Z INFO  dual visit 10.0.0.1 and 10.0.0.1 again');
+      lines.push('2026-01-01T10:59:59Z INFO  employee myNumber=123456789018 corp=7123456789012 tel=090-1234-5678 landline=03-1234-5678');
+      lines.push('2026-01-01T10:59:59Z INFO  invalid ids myNumber=123456789019 corp=8123456789012 (kept, check digits fail)');
+      return new File([lines.join('\n') + '\n'], 'sample.log', { type: 'text/plain' });
+    }
+    function makeBinSample() {
+      var buf = new ArrayBuffer(8192);
+      var dv = new DataView(buf);
+      for (var k = 0; k < 1024; k++) {
+        dv.setUint32(k * 8, 1700000000 + k * 3600, true);
+        dv.setFloat32(k * 8 + 4, Math.sin(k) * 100, true);
+        if (k % 256 === 0) dv.setUint32(k * 8, 0xDEADBEEF, true);
+      }
+      return new File([buf], 'sample.bin', { type: 'application/octet-stream' });
+    }
+
+    els.sampleLog.addEventListener('click', function () { setFile(makeLogSample(), t('sampleLogLabel')); });
+    els.sampleBin.addEventListener('click', function () {
+      setFile(makeBinSample(), t('sampleBinLabel'));
+      setMode(3);
+      els.width.value = '6';
+      setStatus(t('binSampleLoaded'));
+    });
+
+    els.dropZone.addEventListener('click', function () { els.fileInput.click(); });
+    els.dropZone.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); els.fileInput.click(); } });
+    els.fileInput.addEventListener('change', function () {
+      if (els.fileInput.files && els.fileInput.files[0]) setFile(els.fileInput.files[0]);
+    });
+    ['dragenter', 'dragover'].forEach(function (ev) {
+      els.dropZone.addEventListener(ev, function (e) { e.preventDefault(); els.dropZone.classList.add('drag'); });
+    });
+    ['dragleave', 'drop'].forEach(function (ev) {
+      els.dropZone.addEventListener(ev, function (e) { e.preventDefault(); els.dropZone.classList.remove('drag'); });
+    });
+    els.dropZone.addEventListener('drop', function (e) {
+      var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) setFile(f);
+    });
+    window.addEventListener('dragover', function (e) { e.preventDefault(); });
+    window.addEventListener('drop', function (e) { e.preventDefault(); });
+
+    if (!window.showSaveFilePicker) {
+      els.streamDisk.checked = false;
+      els.streamDisk.disabled = true;
+      els.streamDiskHint.textContent = 'File System Access API is not available in this browser — output will be assembled as a local Blob download instead.';
+    }
+
+    function loadScriptCandidates(urls) {
+      return new Promise(function (resolve) {
+        (function next(i) {
+          if (i >= urls.length) { resolve(null); return; }
+          var s = document.createElement('script');
+          s.src = urls[i];
+          s.onload = function () { resolve(urls[i]); };
+          s.onerror = function () { next(i + 1); };
+          document.head.appendChild(s);
+        })(0);
+      });
+    }
+
+    function decodeB64(b64) {
+      var bin = atob(b64);
+      var bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return bytes.buffer;
+    }
+
+    async function loadWasmB64() {
+      function usable(v) { return typeof v === 'string' && v.length > 1000; }
+      if (usable(window.__ENGINE_WASM_B64)) return window.__ENGINE_WASM_B64;
+      var urls = ['src/engine-wasm-data.js', 'engine-wasm-data.js'].map(function (p) {
+        return new URL(p, location.href).href;
+      });
+      for (var attempt = 0; attempt < 40; attempt++) {
+        await loadScriptCandidates(urls);
+        if (usable(window.__ENGINE_WASM_B64)) return window.__ENGINE_WASM_B64;
+        await new Promise(function (r) { setTimeout(r, 750); });
+      }
+      return null;
+    }
+
+    function ensureWorker() {
+      if (state.worker && state.workerReady && !state.workerFailed) return state.workerReady;
+      if (state.worker) { try { state.worker.terminate(); } catch (e) {} state.worker = null; state.workerReady = null; }
+      state.workerFailed = false;
+      state.lastError = '';
+      var fbText = '';
+      try { fbText = document.getElementById('fallbackSrcEl').textContent || ''; } catch (e) {}
+      var worker = new Worker(URL.createObjectURL(new Blob(
+        [fbText, '\n;\n(', engineWorkerMain.toString(), ')();'], { type: 'text/javascript' })));
+      state.worker = worker;
+      state.workerReady = (async function () {
+        // Load the embedded WASM bytes (same-origin code file, never fetched data).
+        if (!state.wasmB64) state.wasmB64 = await loadWasmB64();
+        var wasmBuffer = null;
+        try { if (state.wasmB64) wasmBuffer = decodeB64(state.wasmB64); } catch (e) { wasmBuffer = null; }
+        var readyResolve;
+        var readyPromise = new Promise(function (res) { readyResolve = res; });
+        worker.onmessage = function (ev) { handleWorkerMessage(ev.data, readyResolve); };
+        worker.onerror = function (ev) {
+          setStatus(t('workerError') + (ev.message || 'unknown'), true);
+          readyResolve(false);
+        };
+        worker.postMessage({
+          type: 'init',
+          glueUrls: ['src/engine.js', 'engine.js'].map(function (p) { return new URL(p, location.href).href; }),
+          fallbackUrls: ['src/fallback-engine.js', 'fallback-engine.js'].map(function (p) { return new URL(p, location.href).href; }),
+          wasmBuffer: wasmBuffer,
+        }, wasmBuffer ? [wasmBuffer] : []);
+        return readyPromise;
+      })();
+      return state.workerReady;
+    }
+
+    var histRaf = 0;
+    function drawHist(hist) {
+      if (histRaf) return;
+      histRaf = requestAnimationFrame(function () {
+        histRaf = 0;
+        var canvas = els.hist;
+        var ctx = canvas.getContext('2d');
+        var W = canvas.width, H = canvas.height;
+        ctx.clearRect(0, 0, W, H);
+        ctx.strokeStyle = '#1f3d2b';
+        ctx.beginPath();
+        ctx.moveTo(0, H - 18); ctx.lineTo(W, H - 18);
+        ctx.stroke();
+        if (!hist || !hist.length) return;
+        var max = 1;
+        for (var i = 0; i < hist.length; i++) if (hist[i] > max) max = hist[i];
+        var bw = W / 256;
+        ctx.fillStyle = '#39ff6a';
+        for (var j = 0; j < 256 && j < hist.length; j++) {
+          var hpx = Math.max(1, (hist[j] / max) * (H - 28));
+          ctx.fillRect(j * bw, H - 18 - hpx, Math.max(1, bw - 0.5), hpx);
+        }
+        ctx.fillStyle = '#7fa88a';
+        ctx.font = '20px monospace';
+        ctx.fillText('0', 2, H - 2);
+        ctx.fillText('128', W / 2 - 14, H - 2);
+        ctx.fillText('255', W - 34, H - 2);
+      });
+    }
+
+    function renderStats(st) {
+      if (!st) return;
+      state.lastStats = st;
+      els.stBytes.textContent = fmtBytes(st.inputBytes) + ' → ' + fmtBytes(st.outputBytes);
+      els.stRecords.textContent = String(st.mode === 3 ? (st.records || 0) : (st.totalLines || 0));
+      els.stMatched.textContent = String(st.mode === 2 ? (st.redactions || 0) : (st.matchedLines || 0)) +
+        (st.mode === 1 ? ' ' + t('wordLines') + ' · ' + (st.matchedOccurrences || 0) + ' ' + t('wordOcc') : '');
+      els.stEntropy.textContent = (st.entropy || 0).toFixed(4) + ' bits';
+      els.stDistinct.textContent = String(st.distinctBytes != null ? st.distinctBytes : (st.distinct || 0));
+      if (st.mode === 2) {
+        var parts = [];
+        if (st.email) parts.push('email ' + st.email);
+        if (st.ipv4) parts.push('ipv4 ' + st.ipv4);
+        if (st.ipv6) parts.push('ipv6 ' + st.ipv6);
+        if (st.creditCard) parts.push('card ' + st.creditCard);
+        if (st.jwt) parts.push('jwt ' + st.jwt);
+        if (st.custom) parts.push('custom ' + st.custom);
+        if (st.apiKey) parts.push('api-key ' + st.apiKey);
+        if (st.jpMyNumber) parts.push('jp-my ' + st.jpMyNumber);
+        if (st.jpCorpNumber) parts.push('jp-corp ' + st.jpCorpNumber);
+        if (st.jpPhone) parts.push('jp-phone ' + st.jpPhone);
+        els.stRedact.textContent = String(st.redactions || 0) + (parts.length ? ' (' + parts.join(' · ') + ')' : '');
+      } else {
+        els.stRedact.textContent = '— (' + t('wordMode') + ' ' + st.mode + ')';
+      }
+      els.stNumeric.textContent = st.mode === 3 && st.numCount
+        ? String(st.min) + ' / ' + String(st.max) + ' / ' + Number(st.mean).toPrecision(6) + ' (n=' + st.numCount + (st.numNan ? ', nan ' + st.numNan : '') + ')'
+        : '—';
+      if (st.mode === 1 && st.topTokens && st.topTokens.length) {
+        els.stTop.textContent = st.topTokens.map(function (t) { return t.token + ' ×' + t.count; }).join(' · ');
+      } else {
+        els.stTop.textContent = '—';
+      }
+      drawHist(st.hist);
+      if (st.inputSha256) els.inSha.textContent = st.inputSha256;
+      if (st.outputSha256) els.outSha.textContent = st.outputSha256;
+      els.telAudit.textContent = st.finalized ? t('telSealed') : t('telStreaming');
+      els.telAudit.className = st.finalized ? 'green' : 'amber';
+    }
+
+    function renderPreview(lines) {
+      if (!lines) return;
+      if (!lines.length) { els.preview.textContent = '— no output rows yet —'; return; }
+      els.preview.textContent = lines.map(function (l, i) {
+        return String(i + 1).padStart(3, ' ') + ': ' + String(l).slice(0, 400);
+      }).join('\n');
+      els.previewCount.textContent = t('previewCountA') + lines.length + t('previewCountB');
+    }
+
+    function buildReceipt(cfg, st, elapsedMs) {
+      var receipt = {
+        generator: 'zero-trust-local-binary-log-engine',
+        generatedAt: new Date().toISOString(),
+        backend: state.backend,
+        airGapped: true,
+        networkEgressBytes: 0,
+        input: {
+          name: state.file ? state.file.name : null,
+          sizeBytes: state.file ? state.file.size : null,
+          sha256: st.inputSha256,
+        },
+        output: {
+          sizeBytes: st.outputBytes,
+          sha256: st.outputSha256,
+          fileName: els.download.getAttribute('download'),
+        },
+        mode: st.mode,
+        config: {
+          action: cfg.action === 1 ? 'HMAC_TOKENIZE' : (st.mode === 2 ? 'REDACT' : undefined),
+          detectorsMask: cfg.mask,
+          width: cfg.width, endianBig: cfg.endianBig, stride: cfg.stride, offset: cfg.offset,
+          filterOnly: cfg.filterOnly,
+          pattern: st.mode === 1 ? cfg.pattern : undefined,
+          saltIncluded: false,
+        },
+        elapsedMs: Math.round(elapsedMs),
+        stats: st,
+      };
+      return JSON.stringify(receipt, null, 2);
+    }
+
+    function finishRun(cancelled, elapsedMs, errMsg) {
+      state.running = false;
+      els.run.disabled = !state.file;
+      els.stop.disabled = true;
+      if (errMsg) {
+        setStatus(t('errorPrefix') + errMsg, true);
+        els.telAudit.textContent = t('telError');
+        els.telAudit.className = 'amber';
+        return;
+      }
+      if (cancelled) {
+        setStatus(t('stoppedA') + (elapsedMs / 1000).toFixed(2) + t('stoppedB'));
+        return;
+      }
+      var st = state.lastStats;
+      var secs = Math.max(elapsedMs / 1000, 0.001);
+      setStatus(t('doneA') + secs.toFixed(2) + t('doneB') + fmtBytes(st ? st.inputBytes : 0) + t('doneC') +
+        ((st ? st.inputBytes : 0) / 1048576 / secs).toFixed(1) + t('doneD'));
+      if (state.writer) {
+        state.writerChain.then(function () { return state.writer.close(); }).then(function () {
+          state.writer = null;
+          els.download.classList.remove('disabled');
+          els.download.removeAttribute('href');
+          els.download.textContent = t('outputSavedDisk');
+        }).catch(function () { state.writer = null; });
+      } else if (state.outputUrl) {
+        els.download.classList.remove('disabled');
+        els.download.textContent = t('outputFile');
+      }
+      if (st && state.lastCfg) {
+        state.receiptText = buildReceipt(state.lastCfg, st, elapsedMs);
+        els.receipt.disabled = false;
+        els.copyReceipt.disabled = false;
+      }
+    }
+
+    function handleWorkerMessage(m, readyResolve) {
+      if (!m || !m.type) return;
+      if (m.type === 'ready') {
+        state.backend = m.backend || 'unknown';
+        els.telBackend.textContent = state.backend;
+        setStatus(t('engineReadyA') + state.backend + '.');
+        if (readyResolve) readyResolve(true);
+        return;
+      }
+      if (m.type === 'output') {
+        if (state.writer) {
+          var blob = new Blob([m.data]);
+          state.writerChain = state.writerChain.then(function () { return state.writer.write(blob); })
+            .catch(function (e) { setStatus(t('diskWriteFailed') + e.message, true); });
+        } else {
+          state.parts.push(m.data);
+        }
+        return;
+      }
+      if (m.type === 'progress') {
+        var pct = m.totalBytes > 0 ? (m.processedBytes / m.totalBytes) * 100 : 100;
+        els.progressFill.style.width = pct.toFixed(1) + '%';
+        var secs = Math.max((m.elapsedMs || 0) / 1000, 0.001);
+        els.telRate.textContent = (m.processedBytes / 1048576 / secs).toFixed(1) + ' MB/s';
+        var rows = m.stats ? (m.stats.mode === 3 ? m.stats.records : m.stats.totalLines) : 0;
+        els.telRows.textContent = Math.round((rows || 0) / secs).toLocaleString() + ' ' + t('rowsPerSec');
+        if (m.stats) renderStats(m.stats);
+        if (m.preview) renderPreview(m.preview);
+        return;
+      }
+      if (m.type === 'done') {
+        if (m.stats) renderStats(m.stats);
+        if (m.preview) renderPreview(m.preview);
+        els.progressFill.style.width = m.cancelled ? els.progressFill.style.width : '100%';
+        if (m.cancelled) {
+          state.parts = [];
+          finishRun(true, m.elapsedMs || 0);
+          return;
+        }
+        if (!state.writer) {
+          var blob = new Blob(state.parts, { type: 'application/octet-stream' });
+          state.parts = [];
+          if (state.outputUrl) URL.revokeObjectURL(state.outputUrl);
+          state.outputUrl = URL.createObjectURL(blob);
+          els.download.href = state.outputUrl;
+        }
+        finishRun(false, m.elapsedMs || 0);
+        return;
+      }
+      if (m.type === 'error') {
+        state.lastError = m.message;
+        state.workerFailed = true;
+        if (readyResolve) readyResolve(false);
+        finishRun(false, 0, m.message);
+      }
+    }
+
+    els.run.addEventListener('click', async function () {
+      if (!state.file || state.running) return;
+      if (state.file.size > 2147483648) { var gz = $('sizeGuardEl'); gz.hidden = false; gz.textContent = t('sizeGuard'); setStatus(t('sizeGuardShort'), true); return; }
+      var gz2 = $('sizeGuardEl'); if (gz2) gz2.hidden = true;
+      var cfg = gatherCfg();
+      state.lastCfg = cfg;
+      state.parts = [];
+      state.writer = null;
+      state.writerChain = Promise.resolve();
+      state.receiptText = '';
+      if (state.outputUrl) { URL.revokeObjectURL(state.outputUrl); state.outputUrl = null; }
+      els.download.classList.add('disabled');
+      els.download.textContent = t('outputFile');
+      els.receipt.disabled = true;
+      els.copyReceipt.disabled = true;
+      els.preview.textContent = t('previewProcessing');
+      els.progressFill.style.width = '0%';
+      els.telAudit.textContent = t('telStreaming');
+      els.telAudit.className = 'amber';
+      els.inSha.textContent = '—';
+      els.outSha.textContent = '—';
+
+      // Output filename by mode.
+      var base = (state.file.name || 'input').replace(/\.[^.]+$/, '');
+      var outName = cfg.mode === 1 ? base + '-filtered.txt' : (cfg.mode === 2 ? base + '-sanitized.log' : base + '-decoded.txt');
+      els.download.setAttribute('download', outName);
+
+      if (els.streamDisk.checked && window.showSaveFilePicker) {
+        try {
+          var handle = await window.showSaveFilePicker({ suggestedName: outName });
+          state.writer = await handle.createWritable();
+          setStatus(t('streamingToDisk') + handle.name);
+        } catch (e) {
+          if (e && e.name === 'AbortError') { setStatus(t('saveCancelled')); return; }
+          setStatus(t('savePickerFailA') + e.message + t('savePickerFailB'));
+          state.writer = null;
+        }
+      }
+
+      state.running = true;
+      state.runStartedAt = performance.now();
+      els.run.disabled = true;
+      els.stop.disabled = false;
+      setStatus(t('startingEngine'));
+      var ok = await ensureWorker();
+      if (!ok) {
+        if (state.writer) { try { await state.writer.abort(); } catch (e) {} state.writer = null; }
+        finishRun(false, 0, state.lastError || 'worker failed to initialize.');
+        return;
+      }
+      setStatus(t('processingA') + state.file.name + t('processingB'));
+      state.worker.postMessage({ type: 'run', file: state.file, config: cfg });
+    });
+
+    els.stop.addEventListener('click', function () {
+      if (!state.running || !state.worker) return;
+      setStatus(t('stopping'));
+      state.worker.postMessage({ type: 'cancel' });
+      var w = state.worker;
+      setTimeout(function () {
+        if (state.running && state.worker === w) {
+          try { w.terminate(); } catch (e) {}
+          state.worker = null;
+          state.workerReady = null;
+          state.parts = [];
+          if (state.writer) { try { state.writer.abort(); } catch (e) {} state.writer = null; }
+          finishRun(true, performance.now() - state.runStartedAt);
+        }
+      }, 2500);
+    });
+
+    els.receipt.addEventListener('click', function () {
+      if (!state.receiptText) return;
+      var blob = new Blob([state.receiptText], { type: 'application/json' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'audit-receipt.json';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    });
+    els.copyReceipt.addEventListener('click', async function () {
+      if (!state.receiptText) return;
+      try {
+        await navigator.clipboard.writeText(state.receiptText);
+        setStatus(t('receiptCopied'));
+      } catch (e) {
+        setStatus(t('clipboardUnavailable'), true);
+      }
+    });
+
+    setInterval(function () {
+      if (performance && performance.memory && performance.memory.usedJSHeapSize) {
+        els.telHeap.textContent = (performance.memory.usedJSHeapSize / 1048576).toFixed(0) + ' MB (JS heap)';
+      } else {
+        els.telHeap.textContent = 'n/a';
+      }
+    }, 1000);
+
+    // Eagerly start the worker so the backend badge is truthful before first run.
+    ensureWorker().catch(function () { /* worker starts lazily on Run instead */ });
+  }
+
+  if (document.readyState !== 'loading') boot();
+  else document.addEventListener('DOMContentLoaded', boot);
+})();
+</script>
+
+</body>
+</html>

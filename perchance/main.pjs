@@ -1,0 +1,7 @@
+$meta
+  title = Zero-Trust Local Binary & Log Engine
+  shortTitle = Zero-Trust Log Engine
+  description = Air-gapped C++20/WebAssembly analyzer for huge local logs and binary dumps. Streaming 16 MB slices, BMH filter/aggregate with entropy, deterministic PII redaction and HMAC-SHA256 tokenization — now with Japanese MyNumber/corporate-number check-digit validation and JP phone detection. Bilingual EN/Japanese UI with offline audit-receipt verification and a 2.0 GB browser memory guard. Binary hex/endianness inspector and SHA-256 audit receipts. Zero bytes uploaded, ever.
+  tags = wasm, cpp20, privacy, air-gapped, log-analyzer, binary-inspector, sha256, pii-redaction, security-tools, japanese, mynumber, bilingual
+  header
+    mode = minimal
